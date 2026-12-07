@@ -10,7 +10,7 @@ The HTML runs offline when downloaded. Project files are processed in the browse
 
 | Slicer | Workflow |
 | --- | --- |
-| Bambu Studio | Use the web app or standalone HTML. Save an editable project as a `.3mf`, open it in Pattern Lab, and export a new project copy. To print the base filament before the inlay on layer one, select it in **First-layer filament order**. The optional [X1 Carbon 0.4 mm TPU/PLA process preset](docs/downloads/bambu-x1c-tpu-pla-inlay.json) can also be imported directly into Bambu Studio. |
+| Bambu Studio | Use the web app or standalone HTML. Save an editable project as a `.3mf`, open it in Pattern Lab, and export a new project copy. New patterns print the inlay first on layer one. If delicate details lift, select the base filament in **First-layer filament order**. This may help keep small pieces down, with some loss of fine detail. The optional [X1 Carbon 0.4 mm TPU/PLA process preset](docs/downloads/bambu-x1c-tpu-pla-inlay.json) can also be imported directly into Bambu Studio. |
 | OrcaSlicer 2.5 or later | Use the same HTML or install the Python file from **Plugins → Install local plugin**. Open the **First Layer Lab** tab and load an editable Orca project. The plug-in saves exports to Downloads. |
 | Creality Print and Creality Cloud | Prepare an editable Creality Print project with the HTML. Reopen and slice the exported copy in Creality Print, then [upload the exported G-code to Creality Cloud](https://www-2.crealitycloud.com/help-center/how-to-upload-G-code?classId=323&source=1) if you use its cloud workflow. Project export has been checked. Desktop slicing has yet to be verified. |
 

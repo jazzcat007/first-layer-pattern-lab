@@ -43,6 +43,14 @@
     projectPatternLabel();
   }
 
+  function setOrderOptions() {
+    const addingPattern = mode.value === 'pattern';
+    firstFilament.replaceChildren(new Option('Keep project order', '0'),
+      ...Array.from(filament.options, option => option.cloneNode(true)));
+    if (addingPattern) firstFilament.prepend(new Option('Inlay first (default)', 'inlay'));
+    firstFilament.value = addingPattern ? 'inlay' : '0';
+  }
+
   async function load(file) {
     files = undefined;
     const request = ++loadRequest;
@@ -69,8 +77,7 @@
         return option;
       }));
       if (filament.options.length > 1) filament.selectedIndex = 1;
-      firstFilament.replaceChildren(new Option('Keep project order', '0'), ...Array.from(filament.options, option => option.cloneNode(true)));
-      firstFilament.value = '0';
+      setOrderOptions();
       status.textContent = slicer + ' project loaded. Download saves a separate copy.';
     } catch (error) {
       if (request === loadRequest) status.textContent = error.message;
@@ -82,7 +89,10 @@
     }
   }
 
-  mode.addEventListener('change', sync);
+  mode.addEventListener('change', () => {
+    setOrderOptions();
+    sync();
+  });
   profile.addEventListener('change', () => {
     if (profile.value === 'quality') {
       manual = {initial: speed.value, infill: infillSpeed.value, skirt: skirtToggle.checked};
@@ -112,13 +122,12 @@
       status.textContent = 'Check the repeat, rotation and offsets above.';
       return;
     }
+    const order = $('project-order-controls').hidden ? '0' : firstFilament.value;
+    const inlayFilament = Number(filament.value);
     const options = {mode: projectMode, quality: profile.value === 'quality', pattern, layout, layers: Number($('project-layers').value),
-      filament: Number(filament.value), firstFilament: slicer === 'Bambu Studio' ? Number(firstFilament.value) : 0, skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
+      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order),
+      skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
       initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber};
-    if (projectMode === 'pattern' && options.firstFilament === options.filament) {
-      status.textContent = 'Choose a different first filament to put the base ahead of the inlay.';
-      return;
-    }
     const source = files, originalName = fileName, sourceSlicer = slicer;
     const request = loadRequest;
     working = true;
@@ -132,9 +141,9 @@
       const setupSuffix = options.quality ? '-inlay-quality' : patternSuffix ? '' : '-slow-first-layer';
       const suffix = patternSuffix + setupSuffix;
       const skirt = options.skirt ? '-skirt' : '';
-      const order = options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
+      const orderSuffix = options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
       await download(result.bytes, 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml',
-        originalName.replace(/\.3mf$/i, '') + suffix + skirt + order + '.3mf');
+        originalName.replace(/\.3mf$/i, '') + suffix + skirt + orderSuffix + '.3mf');
       if (request !== loadRequest) return;
       const summary = options.quality ? 'Inlay Quality applied. ' : '';
       status.textContent = summary + (result.inlay
