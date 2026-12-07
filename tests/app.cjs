@@ -1,0 +1,176 @@
+const {chromium} = require('playwright-core');
+const assert = require('node:assert/strict');
+const {pathToFileURL} = require('node:url');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-lab-'));
+
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.BROWSER_PATH,
+    headless: true,
+    args: ['--no-first-run', '--disable-background-networking']
+  });
+  try {
+    const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 1050 } });
+    const page = await context.newPage();
+    const errors = [];
+    const remote = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', req => { if (/^https?:/.test(req.url())) remote.push(req.url()); });
+    await page.goto(pathToFileURL(path.resolve(__dirname, '../docs/index.html')).href);
+    await page.getByRole('button', {name:'Download modifier SVG'}).waitFor();
+    assert.equal(await page.locator('.pattern-button').count(), 87);
+    assert.deepEqual(await page.locator('.pattern-button').evaluateAll(
+      nodes => nodes.slice(0, 6).map(node => node.textContent)), [
+      'Circles & Squares', 'Circuit Board', 'Overlapping Hexagons', 'Bank Note', 'Floor Tile', 'Topography']);
+    await page.locator('.pattern-button img').first().evaluate(img => img.decode());
+    assert.ok(await page.locator('.pattern-button img').first().evaluate(img => img.naturalWidth));
+    const search = page.getByRole('searchbox');
+    await search.fill('no matches here');
+    assert.equal(await page.locator('.pattern-button').count(), 0);
+    await search.fill('CIRCUIT board');
+    await page.getByRole('button',{name:'Circuit Board'}).click();
+    await page.getByRole('heading',{name:'Circuit Board', exact:true}).waitFor();
+    await page.locator('#width').fill('51.5');
+    await page.locator('#height').fill('37.25');
+    await page.locator('#preset').selectOption('bold');
+    assert.equal(await page.locator('#repeat').inputValue(), '18');
+    assert.equal(await page.locator('#guide-depth').textContent(), '0.60 mm');
+    assert.equal(await page.locator('#guide-next').textContent(), 'layer 4');
+    await page.locator('#repeat').fill('2');
+    await page.getByText('Fine details may drop out').waitFor();
+    await page.locator('#repeat').fill('16');
+    await page.locator('#placement summary').click();
+    await page.locator('#angle').fill('31');
+    await page.locator('#offsetX').fill('-2.5');
+    await page.locator('#offsetY').fill('4.25');
+    await page.locator('#base').fill('#325568');
+    await page.getByRole('switch', {name:'Invert pattern'}).check();
+    await page.waitForFunction(() => document.querySelector('#live-tile path').getAttribute('fill') === '#325568');
+    assert.equal(await page.locator('#figure svg').getAttribute('viewBox'), '0 0 51.5 37.25');
+    assert.equal(await page.locator('#live-tile').getAttribute('patternTransform'), 'translate(-2.5 4.25) rotate(31)');
+    assert.equal(await page.locator('#live-tile path').first().getAttribute('fill'), '#325568');
+    await page.locator('#width').fill('');
+    assert.ok(await page.locator('#export').isDisabled());
+    await page.locator('#width').fill('51.5');
+    const [svgDownload] = await Promise.all([
+      page.waitForEvent('download'), page.locator('#export').click()
+    ]);
+    assert.equal(svgDownload.suggestedFilename(), 'circuit-board-51.5x37.25mm-inverted.svg');
+    await svgDownload.saveAs(path.join(temp, 'test-export.svg'));
+    const xml = fs.readFileSync(path.join(temp, 'test-export.svg'), 'utf8');
+    assert.match(xml, /width="51.5mm" height="37.25mm"/);
+    assert.match(xml, /Steve Schoger/);
+    const checkXML = await page.evaluate(xml => {
+      const doc = new DOMParser().parseFromString(xml, 'image/svg+xml');
+      return [...doc.documentElement.children].map(el => el.localName);
+    }, xml);
+    assert.deepEqual(checkXML, ['desc','path']);
+    assert.match(xml.match(/ d="([^"]+)"/)[1], /^[MLZ\d. ]+$/);
+    await page.getByText(/SVG downloaded/).waitFor();
+
+    const [stlDownload] = await Promise.all([
+      page.waitForEvent('download'), page.locator('#swatch').click()
+    ]);
+    await stlDownload.saveAs(path.join(temp, 'test-swatch.stl'));
+    const stl = fs.readFileSync(path.join(temp, 'test-swatch.stl'), 'utf8');
+    const vertices = [...stl.matchAll(/vertex (\d+) (\d+) (\d+)/g)].map(v => v.slice(1).map(Number));
+    assert.equal(vertices.length, 36);
+    assert.deepEqual([0,1,2].map(axis => Math.max(...vertices.map(v => v[axis]))), [60,60,2]);
+    const edges = new Map();
+    for (let i = 0; i < vertices.length; i += 3) {
+      const tri = vertices.slice(i,i + 3).map(v => v.join(','));
+      for (let j = 0; j < 3; j++) {
+        const key = [tri[j], tri[(j + 1) % 3]].sort().join('/');
+        edges.set(key, (edges.get(key) || 0) + 1);
+      }
+    }
+    assert.ok([...edges.values()].every(n => n === 2));
+    assert.equal(await page.locator('#width').inputValue(), '60');
+    await page.locator('#reset').click();
+    assert.equal(await page.locator('#repeat').inputValue(), '12');
+    assert.equal(await page.locator('#search').inputValue(), '');
+    assert.equal(await page.locator('.pattern-button').count(), 87);
+    await page.locator('#width').fill('500');
+    await page.locator('#height').fill('500');
+    await page.locator('#repeat').fill('2');
+    await page.getByText('Footprint is too dense to export').waitFor();
+    assert.ok(await page.locator('#export').isDisabled());
+    await page.locator('#reset').click();
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(() => window.scrollTo(0,0));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(remote, []);
+    console.log('Offline Chromium controls, 87 visuals, responsive layout, SVG download, complexity check, and watertight STL passed.');
+    const geometryQA = await page.evaluate(() => {
+      const results = [];
+      for (const pattern of catalog) {
+        for (const transformed of [false, true]) {
+          const settings = {width:31.25,height:27.5,repeat:10.7,angle:transformed?29:0,
+            offsetX:transformed?-2.3:0,offsetY:transformed?3.1:0,invert:false};
+          const base = geometry.build(pattern,settings);
+          const complement = geometry.build(pattern,{...settings,invert:true});
+          if (!base.length || !complement.length) throw Error('Empty result for ' + pattern.name);
+          if ([...base,...complement].flat().some(({X,Y}) => X < 0 || Y < 0 || X > 312500 || Y > 275000))
+            throw Error('Outside crop: ' + pattern.name);
+          const area = rings => rings.reduce((sum, ring) => sum + ClipperLib.Clipper.Area(ring)/1e8, 0);
+          const areaError = Math.abs(area(base) + area(complement) - settings.width * settings.height);
+          if (areaError > 0.002) throw Error('Area mismatch: ' + pattern.name + ' ' + areaError);
+          const width=313,height=275;
+          const canvas = document.createElement('canvas');
+          canvas.width=width;canvas.height=height;
+          const ctx=canvas.getContext('2d',{willReadFrequently:true});
+          const scaleX=width/settings.width, scaleY=height/settings.height;
+          ctx.setTransform(scaleX,0,0,scaleY,0,0);
+          const [tw,th]=geometry.tileSize(pattern,settings.repeat);
+          ctx.translate(settings.offsetX,settings.offsetY);
+          ctx.rotate(settings.angle*Math.PI/180);
+          const inv = ctx.getTransform().inverse();
+          const corners = [[0,0],[width,0],[width,height],[0,height]].map(([x,y]) => inv.transformPoint(new DOMPoint(x,y)));
+          const minX=Math.floor(Math.min(...corners.map(p=>p.x))/tw)-1, maxX=Math.ceil(Math.max(...corners.map(p=>p.x))/tw)+1;
+          const minY=Math.floor(Math.min(...corners.map(p=>p.y))/th)-1, maxY=Math.ceil(Math.max(...corners.map(p=>p.y))/th)+1;
+          for(let y=minY;y<=maxY;y++) for(let x=minX;x<=maxX;x++){
+            ctx.save();
+            ctx.translate(x*tw,y*th);
+            ctx.scale(tw/pattern.width,th/pattern.height);
+            ctx.beginPath();ctx.rect(0,0,pattern.width,pattern.height);ctx.clip();
+            for(const shape of pattern.paths) ctx.fill(new Path2D(shape.d),shape.rule);
+            ctx.restore();
+          }
+          const reference=ctx.getImageData(0,0,width,height).data;
+          const raster = rings => {
+            ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,width,height);
+            ctx.setTransform(scaleX,0,0,scaleY,0,0);
+            ctx.fill(new Path2D(geometry.toPath(rings)), 'nonzero');
+            return ctx.getImageData(0,0,width,height).data;
+          };
+          const normal=raster(base), inverse=raster(complement);
+          let wrong=0;
+          for(let i=3;i<reference.length;i+=4){
+            if((reference[i]>235 && (normal[i]<25 || inverse[i]>235))
+              || (reference[i]<20 && (normal[i]>235 || inverse[i]<25))) wrong++;
+          }
+          results.push({name:pattern.name,transformed,wrong,fraction:wrong/(width*height),areaError});
+        }
+      }
+      // Deliberate nested topology: outer ring, hole, island within the hole.
+      const nested = {id:'nested-test',width:10,height:10,paths:[{rule:'evenodd',commands:[
+        ['M',0,0],['L',10,0],['L',10,10],['L',0,10],['Z'],
+        ['M',2,2],['L',8,2],['L',8,8],['L',2,8],['Z'],
+        ['M',4,4],['L',6,4],['L',6,6],['L',4,6],['Z']
+      ]}]};
+      const nestedRings = geometry.build(nested,{width:10,height:10,repeat:10,angle:0,offsetX:0,offsetY:0,invert:false});
+      if(nestedRings.length !== 3 || nestedRings.filter(r=>ClipperLib.Clipper.Area(r) < 0).length !== 1)
+        throw Error('Nested winding failure');
+      return results.sort((a,b) => b.fraction-a.fraction);
+    });
+    console.log('Geometry checked for', geometryQA.length, 'pattern layouts and both inversions, including crop bounds and nested hole winding.');
+    console.log('Largest raster differences', geometryQA.slice(0, 5));
+    assert.ok(geometryQA[0].fraction < 0.003);
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });
+
+process.on('exit', () => fs.rmSync(temp, {recursive:true, force:true}));

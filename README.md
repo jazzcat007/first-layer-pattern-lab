@@ -1,0 +1,38 @@
+# First Layer Pattern Lab
+
+Design a two-color first layer for 3D printing. Choose from 87 Hero Patterns, size and position the repeat in millimeters, and export a filled SVG or add the pattern as a mesh modifier to a saved slicer project.
+
+[Open the web app](https://jazzcat007.github.io/first-layer-pattern-lab/) · [Download the standalone HTML](https://raw.githubusercontent.com/jazzcat007/first-layer-pattern-lab/main/docs/index.html) · [Download the OrcaSlicer plug-in](https://raw.githubusercontent.com/jazzcat007/first-layer-pattern-lab/main/docs/downloads/first-layer-pattern-lab-orca.py)
+
+The HTML runs offline when downloaded. Project files are processed in the browser and stay on your device.
+
+## Slicer workflows
+
+| Slicer | Workflow |
+| --- | --- |
+| Bambu Studio | Use the web app or standalone HTML. Save an editable project as a `.3mf`, open it in Pattern Lab, and export a new project copy. To print the base filament before the inlay on layer one, select it in **First-layer filament order**. The optional [X1 Carbon 0.4 mm TPU/PLA process preset](docs/downloads/bambu-x1c-tpu-pla-inlay.json) can also be imported directly into Bambu Studio. |
+| OrcaSlicer 2.5 or later | Use the same HTML or install the Python file from **Plugins → Install local plugin**. Open the **First Layer Lab** tab and load an editable Orca project. The plug-in saves exports to Downloads. |
+| Creality Print and Creality Cloud | Prepare an editable Creality Print project with the HTML. Reopen and slice the exported copy in Creality Print, then [upload the exported G-code to Creality Cloud](https://www-2.crealitycloud.com/help-center/how-to-upload-G-code?classId=323&source=1) if you use its cloud workflow. Project export has been checked. Desktop slicing has yet to be verified. |
+
+Choose **Inlay Quality** for starting speeds of 15 mm/s for first-layer walls and 20 mm/s for infill, plus an optional two-loop skirt. The setup applies wall avoidance and first-layer acceleration limits where the project exposes those settings.
+
+For a first run, download the 60 × 60 mm swatch from the app and start with two contrasting filaments. For automatic inlays, use a single plate with fixed layer heights, one instance of each object, and the decorative face flat against the plate. Slice the exported copy and check the first layers in the slicer’s filament and speed previews before printing. The Bambu and Orca workflows were tested by local slicing.
+
+## Build and test
+
+Use Node.js with npm and Python 3. Run these commands from the repo root.
+
+```sh
+npm ci
+npm run build
+npx playwright-core install chromium
+npm test
+```
+
+Set `BROWSER_PATH` to use an existing Chromium-compatible browser for tests. The build generates `docs/index.html` and `docs/downloads/first-layer-pattern-lab-orca.py` from the same source. GitHub Pages serves the checked-in `docs/` folder on `main`.
+
+## Credits
+
+Pattern artwork by Steve Schoger, from [Hero Patterns](https://heropatterns.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The catalog adapts the artwork for tiling, scaling and filled SVG export. Semi-transparent motifs are rendered solid for two-filament printing. [Upstream catalog revision](https://github.com/sschoger/hero-patterns/tree/6a2ed74a6910a8b1095d15dd31f7f3f0188517ad)
+
+The generated application includes the license notices for Clipper, fflate and Earcut. The vendored Clipper source retains its attribution and licenses.

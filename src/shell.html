@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>First Layer Pattern Lab</title>
+<style>
+/* STYLES */
+</style>
+</head>
+<body>
+<header class="top"><div class="top-inner">
+  <a class="wordmark" href="#top" aria-label="First Layer Pattern Lab, top"><span class="mark" aria-hidden="true">◫</span> FIRST LAYER LAB</a>
+  <nav aria-label="Page"><a href="#library">Patterns</a><a href="#project-tool">Slicer project ↓</a></nav>
+</div></header>
+<main id="top">
+  <div class="intro">
+    <div><h1>First Layer<br><em>Pattern Lab</em></h1><p>Design a two-color first layer for your print.</p></div>
+    <div class="offline"><i></i> OFFLINE WORKSPACE</div>
+  </div>
+  <div class="workspace">
+    <section class="card preview-card" aria-labelledby="selected-name">
+      <div class="card-head"><div><div class="eyebrow">BUILD PLATE PREVIEW</div><h2 id="selected-name">Circles &amp; Squares</h2></div><div class="preview-actions"><div class="measure" id="size-label">60 × 60 mm</div><a href="#library">Choose pattern ↓</a></div></div>
+      <div class="stage" id="stage">
+        <div id="figure" class="figure"></div>
+      </div>
+      <div id="preview-footer" class="preview-footer">
+        <label for="base"><input type="color" id="base" value="#f9e7d7"><span>Base filament</span></label>
+        <label for="accent"><input type="color" id="accent" value="#762823"><span>Modifier filament</span></label>
+        <span class="preview-only">Preview colors</span>
+      </div>
+    </section>
+    <section class="card settings" aria-labelledby="settings-title">
+      <div class="settings-head"><h2 id="settings-title">Print setup</h2><button class="text-button" type="button" id="reset">Reset</button></div>
+      <div class="controls">
+        <label class="field">X1 Carbon · 0.4 mm nozzle preset
+          <select id="preset">
+            <option value="standard">Standard · two layers</option>
+            <option value="single">Single layer · quick test</option>
+            <option value="bold">Bold detail · three layers</option>
+          </select>
+        </label>
+        <div class="pair">
+          <label class="field">Width <span class="unit"><input id="width" type="number" value="60" min="1" max="500" step="0.1"><span>mm</span></span></label>
+          <label class="field">Height <span class="unit"><input id="height" type="number" value="60" min="1" max="500" step="0.1"><span>mm</span></span></label>
+        </div>
+        <div class="repeat-label"><label for="repeat-range">Repeat size</label>
+          <label class="unit small"><input aria-label="Repeat size in millimeters" id="repeat" title="Length of the tile’s longer side in millimeters" type="number" value="12" min="2" max="80" step="0.1"><span>mm</span></label>
+        </div>
+        <input id="repeat-range" aria-label="Repeat size slider" type="range" value="12" min="2" max="80" step="0.1">
+        <label class="switch-row"><span>Invert pattern</span><input id="invert" type="checkbox" role="switch"></label>
+        <details id="placement"><summary>Rotation &amp; offsets</summary>
+          <p>Offsets move the tile origin from the top-left corner. Positive angles turn clockwise.</p>
+          <div class="triple">
+            <label class="field">Angle<span class="unit"><input id="angle" type="number" value="0" min="-360" max="360" step="1"><span>°</span></span></label>
+            <label class="field">X offset<span class="unit"><input id="offsetX" type="number" value="0" min="-500" max="500" step="0.1"><span>mm</span></span></label>
+            <label class="field">Y offset<span class="unit"><input id="offsetY" type="number" value="0" min="-500" max="500" step="0.1"><span>mm</span></span></label>
+          </div>
+        </details>
+        <p id="guide-detail" class="export-note"></p>
+        <div id="feature" class="feature" role="status"></div>
+        <button id="export" class="primary" type="button"><span>Download modifier SVG</span><span aria-hidden="true">↓</span></button>
+        <p id="export-note" class="export-note" role="status"></p>
+      </div>
+    </section>
+  </div>
+  <section class="catalog" id="library" aria-labelledby="library-title">
+    <div class="section-head"><div><div class="eyebrow">HERO PATTERNS</div><h2 id="library-title">Pattern library</h2></div>
+      <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search patterns…" aria-label="Search patterns"><span id="count" aria-live="polite"></span></label>
+    </div>
+    <div id="patterns" class="patterns"></div>
+  </section>
+  <section id="project-tool" class="project-tool" aria-labelledby="project-title">
+    <div class="project-intro">
+      <div class="eyebrow">SLICER COMPANION</div><h2 id="project-title">Prepare a .3mf</h2>
+      <p>Drop an editable .3mf saved in Bambu Studio, OrcaSlicer or Creality Print. Add the selected pattern as a first-layer modifier, or slow down a project that already has an inlay.</p>
+      <p>For automatic placement, use one plate with fixed layer heights and put each decorative face down. The helper sizes the pattern to each object’s footprint.</p>
+      <p>Open the copy in the same slicer. Slice and check the first layers in the filament and speed views. Bambu users can export the sliced plate to microSD. For Creality Cloud, slice in Creality Print, then <a href="https://www-2.crealitycloud.com/help-center/how-to-upload-G-code?classId=323&amp;source=1">upload the exported G-code</a>.</p>
+    </div>
+    <form id="project-form" class="card project-form">
+      <label class="drop-project" id="project-drop"><span id="project-filename">Choose or drop an editable .3mf</span><input type="file" id="project-file" accept=".3mf"></label>
+      <label class="field">Project changes<select id="project-mode"><option value="slow">Tune an existing project</option><option value="pattern">Add selected pattern and tune first layer</option></select></label>
+      <label class="field">First-layer setup <select id="project-profile" aria-describedby="project-profile-note"><option value="manual">Manual</option><option value="quality">Inlay Quality</option></select></label>
+      <p id="project-profile-note" class="project-setting-note" hidden></p>
+      <div class="pair">
+        <label class="field">Initial layer <span class="unit"><input id="project-speed" type="number" min="5" max="50" step="1" value="15" required><span>mm/s</span></span></label>
+        <label class="field">Initial layer infill <span class="unit"><input id="project-infill" type="number" min="5" max="80" step="1" value="20" required><span>mm/s</span></span></label>
+      </div>
+      <div id="project-order-controls" hidden>
+        <label class="field">First-layer filament order <select id="project-first-filament" aria-describedby="project-order-note"></select></label>
+        <p id="project-order-note" class="project-setting-note">Choose the base filament to print its regions before the inlay on layer 1. This applies to one Bambu Studio plate in By layer mode.</p>
+      </div>
+      <label class="switch-row"><span>Add a first-layer skirt</span><input id="project-skirt" type="checkbox" role="switch" aria-describedby="project-skirt-note"></label>
+      <p id="project-skirt-note" class="project-setting-note">Two loops, 4 mm from the parts, one layer high. Keep the prime tower for filament changes.</p>
+      <div id="project-pattern-controls" hidden>
+        <p id="project-pattern-label"></p>
+        <div class="pair">
+          <label class="field">Inlay filament<select id="project-filament"></select></label>
+          <label class="field">Inlay depth<select id="project-layers"><option value="1">1 layer</option><option value="2" selected>2 layers</option><option value="3">3 layers</option></select></label>
+        </div>
+        <label class="switch-row"><span>Use Arachne for fine details</span><input id="project-arachne" type="checkbox" role="switch" checked></label>
+      </div>
+      <button id="project-export" class="primary" disabled><span>Download project copy</span><span aria-hidden="true">↓</span></button>
+      <p id="project-status" class="export-note" role="status"></p>
+    </form>
+  </section>
+  <section id="guide" class="guide" aria-labelledby="guide-title">
+    <div class="guide-intro"><div class="eyebrow">BAMBU STUDIO WORKFLOW</div><h2 id="guide-title">Try a test swatch.</h2>
+      <p>Start with a flat 60 × 60 × 2 mm swatch and two contrasting PLA filaments. Use your selected pattern to check detail and alignment.</p>
+      <button type="button" class="secondary" id="swatch">Use swatch size &amp; download STL <span aria-hidden="true">↓</span></button>
+      <p id="swatch-note" class="guide-note" role="status"></p>
+    </div>
+    <div class="steps"><ol>
+      <li><strong>Load the swatch or your model.</strong> Use an X1 Carbon 0.4 mm nozzle profile. Orient the decorative face down and place it on the plate. Try a 0.20 mm first layer and 0.20 mm subsequent layers.</li>
+      <li><strong>Add the SVG to the model.</strong> Right-click the model and choose <b>Add Modifier → SVG</b>. Select the file you downloaded above. Keep the SVG parallel to the plate and turn off <b>Use surface</b> if shown.</li>
+      <li><strong>Set depth and align it.</strong> Start at <b id="guide-depth">0.40 mm</b> thickness and align the modifier’s lowest face with the model’s bottom at Z = 0. Check the footprint in top view. Compare the imported size to the artwork dimensions shown after download. If Studio centers the visible artwork, use the reported offset to align it with your model.</li>
+      <li><strong>Assign the second filament and slice.</strong> Select <b>Change filament</b> on the modifier in the Objects list. In <b>Preview → Filament</b>, check that the pattern appears on <b id="guide-layers">layers 1–2</b> and that <b id="guide-next">layer 3</b> returns to the base color.</li>
+    </ol><a href="https://forum.bambulab.com/t/embedding-a-graphic-simple-image/137478">Bambu Lab community walkthrough ↗</a></div>
+  </section>
+</main>
+<footer>
+  <div class="footer-inner"><span>FIRST LAYER LAB</span><p>Original <a href="https://heropatterns.com/">Hero Patterns</a> by Steve Schoger, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Artwork adapted for tiling, scaling and SVG export. Semi-transparent motifs are rendered solid for two-filament printing. <a href="#licenses">Library notices</a></p></div>
+  <details id="licenses"><summary>Geometry library notices</summary><p>Clipper 6.4.2 by Angus Johnson, JavaScript port by Timo, distributed under the Boost Software License 1.0. The bundled source retains its attribution and third-party notices.</p><pre><!-- BOOST --></pre><p>ZIP support uses fflate 0.8.2. Mesh triangulation uses Earcut 3.0.2.</p><pre><!-- ZIP_LICENSE --></pre><pre><!-- EARCUT_LICENSE --></pre></details>
+</footer>
+<script id="catalog-data" type="application/json"><!-- CATALOG --></script>
+<script>
+/* CLIPPER */
+/* ZIP */
+/* EARCUT */
+</script>
+<script>
+/* GEOMETRY */
+/* PROJECT */
+/* DOWNLOAD_BRIDGE */
+/* APP */
+/* PROJECT_UI */
+</script>
+</body>
+</html>

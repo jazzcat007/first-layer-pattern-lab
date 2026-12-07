@@ -1,0 +1,14 @@
+{
+  "name": "first-layer-pattern-lab",
+  "version": "1.1.0",
+  "dependencies": {
+    "earcut": "^3.0.2",
+    "fflate": "^0.8.2",
+    "playwright-core": "^1.58.2"
+  },
+  "private": true,
+  "scripts": {
+    "build": "python3 build.py",
+    "test": "node tests/app.cjs"
+  }
+}

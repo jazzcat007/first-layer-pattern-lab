@@ -1,0 +1,346 @@
+const slicerProject = (() => {
+  const modelName = '3D/3dmodel.model';
+  const modelConfigName = 'Metadata/model_settings.config';
+  const processName = 'Metadata/project_settings.config';
+  const core = 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02';
+  const production = 'http://schemas.microsoft.com/3dmanufacturing/production/2015/06';
+  const identity = [1,0,0,0,1,0,0,0,1,0,0,0];
+  const mb = 1024 * 1024;
+  const inlayQuality = {
+    initial: 15,
+    infill: 20,
+    skirt: true,
+    acceleration: {
+      initial_layer_acceleration: 400,
+      initial_layer_travel_acceleration: 1500,
+    },
+  };
+  const children = (el, name) => Array.from(el?.children || []).filter(child => child.localName === name);
+  const child = (el, name) => children(el, name)[0];
+  const byId = (el, name, id) => children(el, name).find(node => node.getAttribute('id') === id);
+  const metadata = (el, key) => children(el, 'metadata').find(node => node.getAttribute('key') === key)?.getAttribute('value');
+
+  function parse(files, name) {
+    if (!files[name]) throw Error('Save an editable .3mf in Bambu Studio, OrcaSlicer or Creality Print, then load it here.');
+    const doc = new DOMParser().parseFromString(fflate.strFromU8(files[name]), 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw Error('This project contains unreadable XML.');
+    return doc;
+  }
+
+  function uuid() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  }
+
+  function add(parent, name, attrs) {
+    const el = parent.ownerDocument.createElementNS(parent.namespaceURI, name);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+    parent.append(el);
+    return el;
+  }
+
+  function open(data) {
+    if (data.byteLength > 80 * mb) throw Error('Choose a slicer project under 80 MB.');
+    let bytes = 0;
+    const seen = new Set();
+    const files = fflate.unzipSync(data, { filter(entry) {
+      if (entry.name.toLowerCase().endsWith('.gcode')) throw Error('Load the editable .3mf from File → Save Project As.');
+      if (seen.has(entry.name)) {
+        throw Error('The project contains duplicate archive entries. Save a new project copy in your slicer first.');
+      }
+      seen.add(entry.name);
+      bytes += entry.originalSize;
+      if (bytes > 250 * mb) throw Error('The project is too large to process in the browser.');
+      return true;
+    } });
+    if (!files[processName] || !files[modelConfigName] || !files[modelName]) {
+      throw Error('Save an editable .3mf in Bambu Studio, OrcaSlicer or Creality Print, then load it here.');
+    }
+    const settings = JSON.parse(fflate.strFromU8(files[processName]));
+    if (!Array.isArray(settings.filament_type) || !settings.filament_type.length) throw Error('The project has no filament list.');
+    return files;
+  }
+
+  function slicerName(files) {
+    const root = parse(files, modelName).documentElement;
+    const entries = children(root, 'metadata');
+    const application = entries.find(entry => entry.getAttribute('name') === 'Application')?.textContent || '';
+    if (files['Metadata/creality.config'] || /creality/i.test(application)) return 'Creality Print';
+    if (entries.some(entry => entry.getAttribute('name') === 'OrcaSlicer') || /orca/i.test(application)) return 'OrcaSlicer';
+    if (/bambu/i.test(application)) return 'Bambu Studio';
+    throw Error('Choose an editable project from Bambu Studio, OrcaSlicer or Creality Print.');
+  }
+
+  function setSpeed(settings, key, speed) {
+    const current = settings[key];
+    if (Array.isArray(current) && current.length && current.every(value => typeof value === 'string')) {
+      settings[key] = current.map(() => String(speed));
+    } else if (typeof current === 'string') {
+      settings[key] = String(speed);
+    } else {
+      throw Error('This project uses an unsupported format for ' + key + '.');
+    }
+  }
+
+  function transform(el) {
+    const raw = el.getAttribute('transform');
+    if (!raw) return identity;
+    const matrix = raw.trim().split(/\s+/).map(Number);
+    if (matrix.length !== 12 || !matrix.every(Number.isFinite)) throw Error('A model has an unreadable transform.');
+    return matrix;
+  }
+
+  function apply(m, [x,y,z]) {
+    return [m[0]*x+m[3]*y+m[6]*z+m[9], m[1]*x+m[4]*y+m[7]*z+m[10], m[2]*x+m[5]*y+m[8]*z+m[11]];
+  }
+
+  function inverse(m) {
+    const [a,d,g,b,e,h,c,f,i,x,y,z] = m;
+    const cofactors = [e*i-f*h,f*g-d*i,d*h-e*g,c*h-b*i,a*i-c*g,b*g-a*h,b*f-c*e,c*d-a*f,a*e-b*d];
+    const det = a*cofactors[0]+b*cofactors[1]+c*cofactors[2];
+    if (Math.abs(det) < 1e-12) throw Error('A model has a singular transform.');
+    const out = [...cofactors.map(v => v/det),0,0,0];
+    const offset = apply(out, [-x,-y,-z]);
+    out.splice(9,3,...offset);
+    return { matrix: out, mirrored: det < 0 };
+  }
+
+  function topology(rings) {
+    const engine = new ClipperLib.Clipper(ClipperLib.Clipper.ioStrictlySimple);
+    engine.AddPaths(rings, ClipperLib.PolyType.ptSubject, true);
+    const tree = new ClipperLib.PolyTree();
+    const rule = ClipperLib.PolyFillType.pftNonZero;
+    if (!engine.Execute(ClipperLib.ClipType.ctUnion, tree, rule, rule)) throw Error('The pattern could not be combined into a mesh.');
+    return ClipperLib.JS.PolyTreeToExPolygons(tree);
+  }
+
+  function createMesh(rings, bounds, depth, worldToModel) {
+    const vertices = [], faces = [];
+    const addFace = (a,b,c) => faces.push(worldToModel.mirrored ? [a,c,b] : [a,b,c]);
+    for (const shape of topology(rings)) {
+      const contours = [shape.outer, ...shape.holes];
+      const points = [], holes = [];
+      for (const ring of contours) {
+        if (points.length) holes.push(points.length / 2);
+        for (const {X,Y} of ring) points.push(X / 10000, -Y / 10000);
+      }
+      const ear = globalThis.earcut;
+      const triangles = ear.default(points, holes);
+      if (!triangles.length || ear.deviation(points, holes, 2, triangles) > 1e-6) {
+        throw Error('This pattern has features that could not be triangulated. Try a larger repeat or use SVG export.');
+      }
+      const indices = new Map(), boundary = new Map();
+      const vertex = i => {
+        if (indices.has(i)) return indices.get(i);
+        const index = vertices.length;
+        const x = points[i*2] + bounds.left, y = points[i*2+1] + bounds.highY;
+        for (const z of [0, depth]) vertices.push(apply(worldToModel.matrix, [x,y,z]));
+        indices.set(i, index);
+        return index;
+      };
+      function edge(a,b) {
+        const key = a < b ? a+'/'+b : b+'/'+a;
+        if (boundary.has(key)) boundary.delete(key);
+        else boundary.set(key, [a,b]);
+      }
+      for (let j = 0; j < triangles.length; j += 3) {
+        let [i,jj,k] = triangles.slice(j,j+3);
+        const ax = points[i*2], ay = points[i*2+1];
+        const cross = (points[jj*2]-ax)*(points[k*2+1]-ay) - (points[jj*2+1]-ay)*(points[k*2]-ax);
+        if (!cross) continue;
+        if (cross < 0) [jj,k] = [k,jj];
+        const [a,b,c] = [vertex(i),vertex(jj),vertex(k)];
+        addFace(a+1,b+1,c+1);
+        addFace(a,c,b);
+        edge(a,b); edge(b,c); edge(c,a);
+      }
+      for (const [a,b] of boundary.values()) {
+        addFace(a,b,b+1);
+        addFace(a,b+1,a+1);
+      }
+    }
+    if (!faces.length || faces.length > 650000) throw Error('The pattern mesh is empty or too dense. Try a larger repeat.');
+    return {vertices, faces};
+  }
+
+  function insertMeshes(files, settings, pattern, layout, layers, filament) {
+    if (files['Metadata/layer_heights_profile.txt']?.length) {
+      throw Error('Automatic inlays need fixed layer heights. Use the SVG workflow or apply speeds only to this project.');
+    }
+    const docs = new Map();
+    function model(name) {
+      if (!docs.has(name)) docs.set(name, parse(files, name));
+      const root = docs.get(name).documentElement;
+      if (root.namespaceURI !== core || root.getAttribute('unit') !== 'millimeter') throw Error('This helper expects a project in millimeters.');
+      return root;
+    }
+    const main = model(modelName);
+    const config = parse(files, modelConfigName);
+    const configObjects = config.documentElement;
+    const items = children(child(main, 'build'), 'item').filter(item => item.getAttribute('printable') !== '0');
+    if (!items.length || items.length > 24 || new Set(items.map(item => item.getAttribute('objectid'))).size !== items.length) {
+      throw Error('Use a plate with 1–24 printable objects and one instance of each object.');
+    }
+    if (children(configObjects, 'plate').length !== 1) throw Error('Automatic inlays currently support single-plate projects.');
+    const own = (el, key) => el.getAttributeNS(production, key);
+    const targets = items.map(item => {
+      const id = item.getAttribute('objectid');
+      const root = byId(child(main, 'resources'), 'object', id);
+      const group = child(root, 'components');
+      const info = byId(configObjects, 'object', id);
+      const name = metadata(info, 'name') || 'Object ' + id;
+      if (!group || !info || !children(group, 'component').length) throw Error(name + ' uses an unsupported mesh layout.');
+      const bodyParts = children(info, 'part').filter(part => part.getAttribute('subtype') === 'normal_part');
+      if (bodyParts.length !== children(info, 'part').length) {
+        throw Error(name + ' already has a modifier or another special part. Choose “Tune an existing project”.');
+      }
+      const mb = transform(item);
+      const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (const component of children(group, 'component')) {
+        const partId = component.getAttribute('objectid');
+        const partConfig = bodyParts.find(part => part.getAttribute('id') === partId);
+        const partPath = (own(component, 'path') || modelName).replace(/^\//,'');
+        const part = byId(child(model(partPath), 'resources'), 'object', partId);
+        const vertices = child(child(part, 'mesh'), 'vertices');
+        if (!partConfig || !vertices || !vertices.children.length) throw Error(name + ' contains an unsupported component.');
+        const base = Number(metadata(partConfig, 'extruder') || 0) || Number(metadata(info, 'extruder') || 0) || 1;
+        if (base === filament) throw Error(name + ' already uses the chosen accent filament as a base.');
+        if (children(child(child(part, 'mesh'), 'triangles'), 'triangle').some(t => t.hasAttribute('paint_color'))) {
+          throw Error(name + ' has painted filament regions. Use the SVG workflow for painted meshes.');
+        }
+        const mc = transform(component);
+        for (const vertex of vertices.children) {
+          const position = apply(mb, apply(mc, ['x','y','z'].map(axis => Number(vertex.getAttribute(axis)))));
+          for (let axis = 0; axis < 3; axis++) {
+            bounds[axis] = Math.min(bounds[axis], position[axis]);
+            bounds[axis+3] = Math.max(bounds[axis+3], position[axis]);
+          }
+        }
+      }
+      if (!bounds.every(Number.isFinite) || Math.abs(bounds[2]) > 0.05) {
+        throw Error(name + ' must be placed on the build plate first.');
+      }
+      const padding = 2;
+      const width = Number((bounds[3] - bounds[0] + 2*padding).toFixed(4));
+      const height = Number((bounds[4] - bounds[1] + 2*padding).toFixed(4));
+      if (width > 504 || height > 504) throw Error(name + ' has an unsupported footprint.');
+      return { group, info, name, width, height, inverse: inverse(mb), left: bounds[0]-padding,
+        highY: bounds[4]+padding, heightZ: bounds[5]-bounds[2] };
+    });
+
+    const depth = Number(settings.initial_layer_print_height) + Number(settings.layer_height) * (layers - 1);
+    if (!Number.isFinite(depth) || depth <= 0 || depth > 2) throw Error('The project has unsupported layer heights.');
+    if (targets.some(target => depth >= target.heightZ)) throw Error('The requested inlay is thicker than one of the objects.');
+    let id = Math.max(0, ...[...docs.values()].flatMap(doc => [...doc.getElementsByTagNameNS(core,'object')]
+      .map(el => Number(el.getAttribute('id')))));
+    const resource = child(main, 'resources');
+    const coord = value => Number(value.toFixed(7));
+    let trianglesTotal = 0;
+    for (const target of targets) {
+      const rings = geometry.build(pattern, {...layout, width: target.width, height: target.height});
+      const {vertices, faces} = createMesh(rings, target, depth, target.inverse);
+      trianglesTotal += faces.length;
+      if (trianglesTotal > 850000) throw Error('The plate has too much pattern geometry. Increase repeat size.');
+      id++;
+      const object = add(resource, 'object', {id, type: 'other'});
+      resource.insertBefore(object, resource.firstElementChild);
+      const component = add(target.group, 'component', {objectid: id});
+      if (main.lookupPrefix(production)) {
+        object.setAttributeNS(production, 'p:UUID', uuid());
+        component.setAttributeNS(production, 'p:UUID', uuid());
+      }
+      const mesh = add(object, 'mesh', {});
+      const verts = add(mesh, 'vertices', {});
+      const tris = add(mesh, 'triangles', {});
+      for (const [x,y,z] of vertices) add(verts, 'vertex', {x:coord(x), y:coord(y), z:coord(z)});
+      for (const [v1,v2,v3] of faces) add(tris, 'triangle', {v1,v2,v3});
+      const part = add(target.info, 'part', {id, subtype: 'modifier_part'});
+      add(part, 'metadata', {key: 'name', value: pattern.name + ' · First Layer Lab'});
+      add(part, 'metadata', {key: 'extruder', value: filament});
+      add(part, 'metadata', {key: 'matrix', value: '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'});
+      add(part, 'mesh_stat', {face_count: faces.length, edges_fixed: 0, degenerate_facets: 0,
+        facets_removed: 0, facets_reversed: 0, backwards_edges: 0});
+    }
+    const attribution = main.ownerDocument.createComment('Pattern adapted from Hero Patterns by Steve Schoger. https://heropatterns.com/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/');
+    main.insertBefore(attribution, resource);
+    const serialize = doc => fflate.strToU8(new XMLSerializer().serializeToString(doc));
+    files[modelName] = serialize(main.ownerDocument);
+    files[modelConfigName] = serialize(config);
+    return {count: targets.length, depth};
+  }
+
+  function setFirstLayerOrder(files, settings, first) {
+    const config = parse(files, modelConfigName);
+    const plates = children(config.documentElement, 'plate');
+    if (plates.length !== 1) throw Error('Use a single plate to set the first-layer filament order here.');
+    const plate = plates[0];
+    const printSequence = metadata(plate, 'print_sequence') || settings.print_sequence;
+    if (printSequence === 'by object' || printSequence === 'by_object') {
+      throw Error('Set Print sequence to By layer in Bambu Studio to reorder the whole first layer.');
+    }
+    const count = settings.filament_type.length;
+    if (!Number.isInteger(first) || first < 1 || first > count) throw Error('Choose a valid first-layer filament.');
+    const key = 'first_layer_print_sequence';
+    const existing = children(plate, 'metadata').find(node => node.getAttribute('key') === key);
+    const previous = (existing?.getAttribute('value') || '').trim().split(/\s+/).map(Number);
+    const order = new Set([first, ...previous, ...Array.from({length: count}, (_, index) => index + 1)]);
+    const value = [...order].filter(id => Number.isInteger(id) && id >= 1 && id <= count).join(' ');
+    if (existing) existing.setAttribute('value', value);
+    else plate.insertBefore(add(plate, 'metadata', {key, value}), plate.firstElementChild);
+    files[modelConfigName] = fflate.strToU8(new XMLSerializer().serializeToString(config));
+  }
+
+  function build(source, options) {
+    const files = {...source};
+    const slicer = slicerName(source);
+    const settings = JSON.parse(fflate.strFromU8(files[processName]));
+    setSpeed(settings, 'initial_layer_speed', options.initial);
+    setSpeed(settings, 'initial_layer_infill_speed', options.infill);
+    const overrides = ['initial_layer_speed', 'initial_layer_infill_speed'];
+    if (options.quality) {
+      for (const [key, value] of Object.entries(inlayQuality.acceleration)) {
+        if (!(key in settings)) continue;
+        setSpeed(settings, key, value);
+        overrides.push(key);
+      }
+      if ('reduce_crossing_wall' in settings) {
+        settings.reduce_crossing_wall = '1';
+        overrides.push('reduce_crossing_wall');
+      }
+    }
+    if (options.skirt) {
+      Object.assign(settings, {skirt_loops: '2', skirt_distance: '4', skirt_height: '1'});
+      overrides.push('skirt_loops', 'skirt_distance', 'skirt_height');
+      if ('skirt_type' in settings) {
+        settings.skirt_type = 'combined';
+        overrides.push('skirt_type');
+      }
+      if ('skirt_per_object' in settings) {
+        settings.skirt_per_object = '0';
+        overrides.push('skirt_per_object');
+      }
+    }
+    if (options.mode === 'pattern' && options.arachne) {
+      settings.wall_generator = 'arachne';
+      overrides.push('wall_generator');
+    }
+    if (slicer !== 'Bambu Studio' || options.quality) {
+      // These slicers use the process override list when reloading the embedded preset.
+      const differences = settings.different_settings_to_system ?? Array(settings.filament_type.length + 2).fill('');
+      const processOverrides = new Set((differences[0] || '').split(';').filter(Boolean));
+      for (const key of overrides) processOverrides.add(key);
+      differences[0] = [...processOverrides].sort().join(';');
+      settings.different_settings_to_system = differences;
+    }
+    const inlay = options.mode === 'pattern' ? insertMeshes(files, settings, options.pattern,
+      options.layout, options.layers, options.filament) : null;
+    if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
+    files[processName] = fflate.strToU8(JSON.stringify(settings, null, 2));
+    return { bytes: fflate.zipSync(files, {level: 4}), inlay };
+  }
+
+  return {open, build, processName, slicerName, inlayQuality};
+})();
