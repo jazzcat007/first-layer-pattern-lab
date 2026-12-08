@@ -250,6 +250,8 @@
     $('project-pattern-controls').hidden = !applying;
     $('project-filament-field').hidden = mode.value === 'book';
     $('project-book-controls').hidden = mode.value !== 'book';
+    $('project-clear-controls').hidden = !files || mode.value !== 'book';
+    $('project-clear-fields').hidden = $('project-clear-controls').hidden || !$('project-clear').checked;
     const passMode = Boolean(files) && slicer === 'Bambu Studio' && (mode.value === 'pattern' || mode.value === 'book');
     $('project-pass-controls').hidden = !passMode;
     const passes = passMode && $('project-pass-order').value === 'passes';
@@ -280,6 +282,8 @@
       ...Array.from(filament.options, option => option.cloneNode(true)));
     if (addingPattern) firstFilament.prepend(new Option('Inlay first (default)', 'inlay'));
     firstFilament.value = addingPattern ? 'inlay' : '0';
+    $('project-clear-filament').replaceChildren(...Array.from(filament.options, option => option.cloneNode(true)));
+    $('project-clear-filament').value = String(filament.options.length || 1);
   }
 
   async function load(file) {
@@ -342,6 +346,7 @@
     sync();
   });
   $('project-pass-order').addEventListener('change', sync);
+  $('project-clear').addEventListener('change', sync);
   fileInput.addEventListener('change', () => load(fileInput.files[0]));
   drop.addEventListener('dragover', event => {event.preventDefault(); drop.classList.add('dragging');});
   drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
@@ -362,7 +367,7 @@
     const order = $('project-order-controls').hidden ? '0' : firstFilament.value;
     const inlayFilament = projectMode === 'book' ? book.slots().pattern : Number(filament.value);
     const options = {mode: projectMode, quality: profile.value === 'quality', pattern, layout, layers: Number($('project-layers').value),
-      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
+      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), clear: !$('project-clear-controls').hidden && $('project-clear').checked ? {filament: Number($('project-clear-filament').value), layers: Number($('project-clear-layers').value)} : undefined, passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
       skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
       initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber,
       seam: seam.value, wipeBeforeOuterWall: wipe.checked,
@@ -383,7 +388,7 @@
       const suffix = patternSuffix + setupSuffix;
       const skirt = options.skirt ? '-skirt' : '';
       const seamSuffix = $('project-seam-controls').hidden || options.seam === 'keep' ? '' : '-seam-' + options.seam;
-      const orderSuffix = result.passes ? '-passes' : options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
+      const orderSuffix = options.clear ? '-clearcoat' : result.passes ? '-passes' : options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
       await download(result.bytes, 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml',
         originalName.replace(/\.3mf$/i, '') + suffix + skirt + seamSuffix + orderSuffix + '.3mf');
       if (request !== loadRequest) return;

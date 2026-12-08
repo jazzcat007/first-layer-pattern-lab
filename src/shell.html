@@ -95,6 +95,14 @@
         <label class="switch-row"><span>Wipe before outer walls</span><input id="project-wipe" type="checkbox" role="switch" aria-describedby="project-wipe-note"></label>
         <p id="project-wipe-note" class="project-setting-note">Try this if TPU leaves blobs where outer walls begin. It resumes extrusion slightly inside the model, where a start mark is less visible. Compare a small test print first.</p>
       </div>
+      <div id="project-clear-controls" hidden>
+        <label class="switch-row"><span>Clearcoat</span><input id="project-clear" type="checkbox" role="switch" aria-describedby="project-clear-note"></label>
+        <div id="project-clear-fields" hidden>
+          <label class="field">Clear filament <select id="project-clear-filament"></select></label>
+          <label class="field">Clear layers <select id="project-clear-layers"><option value="1">1 layer</option><option value="2" selected>2 layers</option><option value="3">3 layers</option></select></label>
+        </div>
+        <p id="project-clear-note" class="project-setting-note">Prints clear filament over the whole outer face first, then the inlay colours above it, then the main filament, so the design is seen through the clear layers. The clear filament needs its own slot (or choose the base filament if it is already clear). Off by default.</p>
+      </div>
       <div id="project-pass-controls" hidden>
         <label class="field">Print order <select id="project-pass-order" aria-describedby="project-pass-note"><option value="passes" selected>Colour, base, colour (default)</option><option value="first">Inlay first, then the rest</option></select></label>
         <p id="project-pass-note" class="project-setting-note"></p>

@@ -118,7 +118,7 @@ const slicerProject = (() => {
     return ClipperLib.JS.PolyTreeToExPolygons(tree);
   }
 
-  function createMesh(rings, bounds, depth, worldToModel) {
+  function createMesh(rings, bounds, depth, worldToModel, z0 = 0) {
     const vertices = [], faces = [];
     const addFace = (a,b,c) => faces.push(worldToModel.mirrored ? [a,c,b] : [a,b,c]);
     for (const shape of topology(rings)) {
@@ -138,7 +138,7 @@ const slicerProject = (() => {
         if (indices.has(i)) return indices.get(i);
         const index = vertices.length;
         const x = points[i*2] + bounds.left, y = points[i*2+1] + bounds.highY;
-        for (const z of [0, depth]) vertices.push(apply(worldToModel.matrix, [x,y,z]));
+        for (const z of [z0, z0 + depth]) vertices.push(apply(worldToModel.matrix, [x,y,z]));
         indices.set(i, index);
         return index;
       };
@@ -264,22 +264,24 @@ const slicerProject = (() => {
       throw Error('Automatic inlays need fixed layer heights. Use the SVG workflow or apply speeds only to this project.');
     }
     const {pattern, layout, layers, filament, book} = options;
-    const {docs, main, config, targets} = collectTargets(files, Boolean(book));
+    const {docs, main, config, targets} = collectTargets(files, Boolean(book || options.clear));
     for (const target of targets) {
       if (target.painted.length) throw Error(target.name + ' has painted filament regions. Use the SVG workflow for painted meshes.');
     }
     if (book && targets.length !== 1) throw Error('Book case mode needs exactly one printable object: the case printed open flat.');
     const depth = Number(settings.initial_layer_print_height) + Number(settings.layer_height) * (layers - 1);
     if (!Number.isFinite(depth) || depth <= 0 || depth > 2) throw Error('The project has unsupported layer heights.');
-    if (targets.some(target => depth >= target.heightZ)) throw Error('The requested inlay is thicker than one of the objects.');
+    const clearLayers = options.clear ? Number(options.clear.layers) : 0;
+    const lift = clearLayers ? Number(settings.initial_layer_print_height) + Number(settings.layer_height) * (clearLayers - 1) : 0;
+    if (targets.some(target => depth + lift >= target.heightZ)) throw Error('The requested inlay is thicker than one of the objects.');
     let id = Math.max(0, ...[...docs.values()].flatMap(doc => [...doc.getElementsByTagNameNS(core,'object')]
       .map(el => Number(el.getAttribute('id')))));
     const resource = child(main, 'resources');
     const coord = value => Number(value.toFixed(7));
     let trianglesTotal = 0;
-    function addModifier(target, rings, extruder, label) {
+    function addModifier(target, rings, extruder, label, z0 = lift, height = depth) {
       if (target.bases.has(extruder)) throw Error(target.name + ' already uses filament ' + extruder + ' as a base. Choose another inlay filament.');
-      const {vertices, faces} = createMesh(rings, target, depth, target.inverse);
+      const {vertices, faces} = createMesh(rings, target, height, target.inverse, z0);
       trianglesTotal += faces.length;
       if (trianglesTotal > 850000) throw Error('The plate has too much pattern geometry. Increase repeat size.');
       id++;
@@ -304,6 +306,24 @@ const slicerProject = (() => {
     }
     let count = 0;
     const inlayFilaments = [];
+    if (options.clear) {
+      // Clearcoat: the base filament is replaced by clear filament across the whole bed face for the first layers.
+      for (const target of targets) {
+        if (!target.footprint?.length) throw Error('The clearcoat needs the bed face of the case. Use Book case mode.');
+        const clipper = new ClipperLib.Clipper();
+        clipper.AddPaths(target.footprint, ClipperLib.PolyType.ptSubject, true);
+        const merged = new ClipperLib.Paths();
+        clipper.Execute(ClipperLib.ClipType.ctUnion, merged, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+        const grown = new ClipperLib.Paths();
+        const grow = new ClipperLib.ClipperOffset(2, 0.25 * 10000);
+        grow.AddPaths(merged, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+        grow.Execute(grown, 0.2 * 10000);
+        if (options.clear.filament !== [...target.bases][0]) {
+          addModifier(target, grown, options.clear.filament, 'Clearcoat · First Layer Lab', 0, lift);
+          count++;
+        }
+      }
+    }
     if (book) {
       const target = targets[0];
       const groups = book(target);
@@ -321,6 +341,7 @@ const slicerProject = (() => {
         count++;
       }
     }
+    if (options.clear && inlayFilaments.includes(options.clear.filament)) throw Error('Choose a clear filament that is not an inlay filament.');
     if (pattern || book) {
       const attribution = main.ownerDocument.createComment('Pattern adapted from Hero Patterns by Steve Schoger. https://heropatterns.com/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/');
       main.insertBefore(attribution, resource);
@@ -328,7 +349,7 @@ const slicerProject = (() => {
     const serialize = doc => fflate.strToU8(new XMLSerializer().serializeToString(doc));
     files[modelName] = serialize(main.ownerDocument);
     files[modelConfigName] = serialize(config);
-    return {count, depth, base: [...targets[0].bases][0], inlays: [...new Set(inlayFilaments)]};
+    return {count, depth, lift, clearLayers, clear: options.clear?.filament || 0, base: [...targets[0].bases][0], inlays: [...new Set(inlayFilaments)]};
   }
 
   function setFirstLayerOrder(files, settings, first) {
@@ -356,36 +377,43 @@ const slicerProject = (() => {
   // their own), then the base builds walls on layers 1 and 2, then the colours return on layer 2
   // (and any further inlay layers) to deposit into those walls. Layer 1 ends on the base and layer 2
   // starts on it, so the two base passes share one filament load.
-  function passSequence(count, base, inlays, layers) {
-    const colours = inlays.filter(id => id !== base);
-    const rest = Array.from({length: count}, (_, index) => index + 1).filter(id => id !== base && !colours.includes(id));
-    return {
-      first: [...rest, ...colours, base],
-      other: layers > 1 ? [2, layers, base, ...colours, ...rest] : null,
-      layers: layers > 1 ? layers : 1,
-    };
+  function passSequence(count, base, inlays, layers, clear = 0, clearLayers = 0, passes = true) {
+    const all = Array.from({length: count}, (_, index) => index + 1);
+    const full = (...front) => [...new Set([...front.flat(), ...all])];
+    const colours = inlays.filter(id => id !== base && id !== clear);
+    const lead = clearLayers ? (clear || base) : 0;
+    const ranges = [];
+    if (clearLayers > 1) ranges.push([2, clearLayers, ...full([lead])]);
+    if (passes) {
+      const start = clearLayers + 1; // first inlay layer
+      if (clearLayers) ranges.push([start, start, ...full(colours, [base])]);
+      if (layers > 1) ranges.push([clearLayers ? start + 1 : 2, start + layers - 1, ...full([base], colours)]);
+    }
+    const first = clearLayers ? full([lead]) : passes ? full(colours, [base]) : null;
+    return {first, ranges, clearLayers};
   }
 
-  function setPassOrder(files, settings, inlay, layers) {
+  function setPassOrder(files, settings, inlay, layers, passes = true) {
     const config = parse(files, modelConfigName);
     const plates = children(config.documentElement, 'plate');
-    if (plates.length !== 1) throw Error('Use a single plate to set the colour, base, colour order.');
+    if (plates.length !== 1) throw Error('Use a single plate to set the print order.');
     const plate = plates[0];
     const printSequence = metadata(plate, 'print_sequence') || settings.print_sequence;
     if (printSequence === 'by object' || printSequence === 'by_object') {
-      throw Error('Set Print sequence to By layer in Bambu Studio for the colour, base, colour order.');
+      throw Error('Set Print sequence to By layer in Bambu Studio for this print order.');
     }
     const count = settings.filament_type.length;
-    const sequence = passSequence(count, inlay.base, inlay.inlays, layers);
+    const sequence = passSequence(count, inlay.base, inlay.inlays, layers, inlay.clear, inlay.clearLayers, passes);
     const set = (key, value) => {
       const existing = children(plate, 'metadata').find(node => node.getAttribute('key') === key);
       if (value === null) { existing?.remove(); return; }
       if (existing) existing.setAttribute('value', value);
       else plate.insertBefore(add(plate, 'metadata', {key, value}), plate.firstElementChild);
     };
-    set('first_layer_print_sequence', sequence.first.join(' '));
-    set('other_layers_print_sequence', sequence.other ? sequence.other.join(' ') : null);
-    set('other_layers_print_sequence_nums', sequence.other ? '1' : null);
+    if (sequence.first) set('first_layer_print_sequence', sequence.first.join(' '));
+    const flat = sequence.ranges.flat();
+    set('other_layers_print_sequence', sequence.ranges.length ? flat.join(' ') : null);
+    set('other_layers_print_sequence_nums', sequence.ranges.length ? String(sequence.ranges.length) : null);
     files[modelConfigName] = fflate.strToU8(new XMLSerializer().serializeToString(config));
     return sequence;
   }
@@ -442,12 +470,13 @@ const slicerProject = (() => {
     }
     const inlay = options.mode === 'pattern' || options.mode === 'book' ? insertMeshes(files, settings, options) : null;
     let passes = null;
-    if (inlay && options.passOrder === 'passes' && slicer === 'Bambu Studio') passes = setPassOrder(files, settings, inlay, options.layers);
+    if (inlay && slicer === 'Bambu Studio' && (options.passOrder === 'passes' || inlay.clearLayers)) passes = setPassOrder(files, settings, inlay, options.layers, options.passOrder === 'passes');
     else if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
     if (options.palette) {
       // Style colours become the filament colours shown in the slicer.
       const colours = Array.isArray(settings.filament_colour) ? [...settings.filament_colour] : [];
       for (const [number, hex] of Object.entries(options.palette)) colours[Number(number) - 1] = hex;
+      if (options.clear && options.clear.filament > 0) colours[options.clear.filament - 1] = '#DCE8EC';
       settings.filament_colour = colours;
     }
     files[processName] = fflate.strToU8(JSON.stringify(settings, null, 2));

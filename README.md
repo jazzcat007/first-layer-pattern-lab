@@ -55,3 +55,7 @@ The generated application includes the license notices for Clipper, fflate and E
 ### Print order: colour, base, colour
 
 For Bambu Studio projects the inlay modes default to a custom filament order. Layer 1 prints the inlay colours first, then the base; layer 2 prints the base first, then the colours again, so the colours get a second pass into walls the base has already built. It is written as the plate's first-layer and other-layers filament sequence (one plate, By layer mode). "Inlay first, then the rest" keeps the previous behaviour. Not slice-tested here.
+
+### Clearcoat option
+
+Book case mode can print a clear filament over the whole outer face first (default 2 layers), then the inlay colours above it (inlay depth, default 2 layers), then the main filament, so the design shows through the clear layers. It adds one modifier for the clear layers across the bed face and lifts every inlay modifier by the clear depth. The clear filament needs its own slot in the project (or pick the base filament if it is already clear). Print order with the clearcoat: clear only on the clear layers, then the inlay layers in colour, base, colour order. Off by default. Not slice-tested.
