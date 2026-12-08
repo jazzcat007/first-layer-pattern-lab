@@ -51,3 +51,7 @@ Set `BROWSER_PATH` to use an existing Chromium-compatible browser for tests. The
 Pattern artwork by Steve Schoger, from [Hero Patterns](https://heropatterns.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The catalog adapts the artwork for tiling, scaling and filled SVG export. Semi-transparent motifs are rendered solid for two-filament printing. [Upstream catalog revision](https://github.com/sschoger/hero-patterns/tree/6a2ed74a6910a8b1095d15dd31f7f3f0188517ad)
 
 The generated application includes the license notices for Clipper, fflate and Earcut. The vendored Clipper source retains its attribution and licenses.
+
+### Print order: colour, base, colour
+
+For Bambu Studio projects the inlay modes default to a custom filament order. Layer 1 prints the inlay colours first, then the base; layer 2 prints the base first, then the colours again, so the colours get a second pass into walls the base has already built. It is written as the plate's first-layer and other-layers filament sequence (one plate, By layer mode). "Inlay first, then the rest" keeps the previous behaviour. Not slice-tested here.

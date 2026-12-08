@@ -44,7 +44,7 @@
     function options() {
       const style = $('book-style').value;
       return {
-        style, tagline: $('book-tagline').value, panel: $('book-panel').value, title: $('book-title').value, author: $('book-author').value, capitals: $('book-capitals').checked,
+        style, tagline: $('book-tagline').value, panel: $('book-panel').value, title: $('book-title').value, spineTitle: $('book-spine-title').value, author: $('book-author').value, capitals: $('book-capitals').checked,
         font: $('book-font').value, spineAuthor: $('book-spine-author').value,
         stroke: Math.min(1.6, Math.max(0.8, $('book-stroke').valueAsNumber || 1)),
         halo: Math.min(4, Math.max(0.6, $('book-halo').valueAsNumber || 1.2)),
@@ -123,10 +123,12 @@
         $('book-title').value = style.title_text;
         $('book-author').value = style.author_text;
         $('book-tagline').value = style.tagline || '';
+        $('book-spine-title').value = style.spine_title || '';
       } else if (previousStyle?.title_text) {
         $('book-title').value = 'Brick Hammer';
         $('book-author').value = 'Your Name';
         $('book-tagline').value = '';
+        $('book-spine-title').value = '';
       }
       previousStyle = style;
     }
@@ -218,7 +220,7 @@
       clearTimeout(timer);
       timer = setTimeout(render, 250);
     }
-    const watched = ['book-style', 'book-panel', 'book-tagline', 'book-cover-pattern', 'book-palette', 'book-title', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
+    const watched = ['book-style', 'book-panel', 'book-tagline', 'book-cover-pattern', 'book-palette', 'book-title', 'book-spine-title', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
       'book-spine-height', 'book-stroke', 'book-halo', 'book-capitals', 'book-initial', 'book-belly', 'book-belly-text',
       'book-pattern', 'book-spine-pattern', 'book-spine-repeat', 'book-cover-repeat', 'book-bold', 'book-cover', 'book-outside', ...slotIds.map(id => 'book-slot-' + id)];
     for (const id of watched) $(id).addEventListener('input', () => {
@@ -248,7 +250,13 @@
     $('project-pattern-controls').hidden = !applying;
     $('project-filament-field').hidden = mode.value === 'book';
     $('project-book-controls').hidden = mode.value !== 'book';
-    $('project-order-controls').hidden = !files || slicer !== 'Bambu Studio' || filament.options.length < 2;
+    const passMode = Boolean(files) && slicer === 'Bambu Studio' && (mode.value === 'pattern' || mode.value === 'book');
+    $('project-pass-controls').hidden = !passMode;
+    const passes = passMode && $('project-pass-order').value === 'passes';
+    $('project-order-controls').hidden = !files || slicer !== 'Bambu Studio' || filament.options.length < 2 || passes;
+    if (passMode) $('project-pass-note').textContent = passes
+      ? 'Layer 1 prints the inlay colours first, then the base. Layer 2 prints the base again, then the inlay colours, so the colours get a second pass into walls the base has already built. Needs one Bambu Studio plate in By layer mode; adds about one base pass per inlay layer and no extra filament loads.'
+      : 'Uses the first-layer filament order below, and Bambu Studio orders the other layers.';
     $('project-seam-controls').hidden = !files || typeof process?.seam_position !== 'string';
     $('project-wipe-controls').hidden = !files || !process || !('wipe_before_external_loop' in process);
     profileNote.hidden = profile.value !== 'quality';
@@ -333,6 +341,7 @@
     }
     sync();
   });
+  $('project-pass-order').addEventListener('change', sync);
   fileInput.addEventListener('change', () => load(fileInput.files[0]));
   drop.addEventListener('dragover', event => {event.preventDefault(); drop.classList.add('dragging');});
   drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
@@ -353,7 +362,7 @@
     const order = $('project-order-controls').hidden ? '0' : firstFilament.value;
     const inlayFilament = projectMode === 'book' ? book.slots().pattern : Number(filament.value);
     const options = {mode: projectMode, quality: profile.value === 'quality', pattern, layout, layers: Number($('project-layers').value),
-      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order),
+      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
       skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
       initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber,
       seam: seam.value, wipeBeforeOuterWall: wipe.checked,
@@ -374,7 +383,7 @@
       const suffix = patternSuffix + setupSuffix;
       const skirt = options.skirt ? '-skirt' : '';
       const seamSuffix = $('project-seam-controls').hidden || options.seam === 'keep' ? '' : '-seam-' + options.seam;
-      const orderSuffix = options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
+      const orderSuffix = result.passes ? '-passes' : options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
       await download(result.bytes, 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml',
         originalName.replace(/\.3mf$/i, '') + suffix + skirt + seamSuffix + orderSuffix + '.3mf');
       if (request !== loadRequest) return;

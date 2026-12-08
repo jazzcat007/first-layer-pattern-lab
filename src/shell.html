@@ -95,6 +95,10 @@
         <label class="switch-row"><span>Wipe before outer walls</span><input id="project-wipe" type="checkbox" role="switch" aria-describedby="project-wipe-note"></label>
         <p id="project-wipe-note" class="project-setting-note">Try this if TPU leaves blobs where outer walls begin. It resumes extrusion slightly inside the model, where a start mark is less visible. Compare a small test print first.</p>
       </div>
+      <div id="project-pass-controls" hidden>
+        <label class="field">Print order <select id="project-pass-order" aria-describedby="project-pass-note"><option value="passes" selected>Colour, base, colour (default)</option><option value="first">Inlay first, then the rest</option></select></label>
+        <p id="project-pass-note" class="project-setting-note"></p>
+      </div>
       <div id="project-order-controls" hidden>
         <label class="field">First-layer filament order <select id="project-first-filament" aria-describedby="project-order-note"></select></label>
         <p id="project-order-note" class="project-setting-note">New patterns print the inlay first for finer detail. If delicate details lift, select the base filament to print it first. This may help keep small pieces down, though some fine detail may be lost. Requires one Bambu Studio plate in By layer mode.</p>
@@ -115,6 +119,7 @@
         </div>
         <div class="pair">
           <label class="field">Lettering<select id="book-font"><option value="style">Style default</option><option value="serif">Serif</option><option value="sans">Sans</option></select></label>
+          <label class="field">Spine title (optional)<input id="book-spine-title" class="text-input" type="text" value="" maxlength="40" placeholder="Same as title"></label>
           <label class="field">Author on spine<select id="book-spine-author"><option value="surname">Surname</option><option value="full">Full name</option><option value="none">None</option></select></label>
         </div>
         <div class="triple">

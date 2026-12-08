@@ -224,6 +224,10 @@ footer pre{white-space:pre-wrap}
         <label class="switch-row"><span>Wipe before outer walls</span><input id="project-wipe" type="checkbox" role="switch" aria-describedby="project-wipe-note"></label>
         <p id="project-wipe-note" class="project-setting-note">Try this if TPU leaves blobs where outer walls begin. It resumes extrusion slightly inside the model, where a start mark is less visible. Compare a small test print first.</p>
       </div>
+      <div id="project-pass-controls" hidden>
+        <label class="field">Print order <select id="project-pass-order" aria-describedby="project-pass-note"><option value="passes" selected>Colour, base, colour (default)</option><option value="first">Inlay first, then the rest</option></select></label>
+        <p id="project-pass-note" class="project-setting-note"></p>
+      </div>
       <div id="project-order-controls" hidden>
         <label class="field">First-layer filament order <select id="project-first-filament" aria-describedby="project-order-note"></select></label>
         <p id="project-order-note" class="project-setting-note">New patterns print the inlay first for finer detail. If delicate details lift, select the base filament to print it first. This may help keep small pieces down, though some fine detail may be lost. Requires one Bambu Studio plate in By layer mode.</p>
@@ -244,6 +248,7 @@ footer pre{white-space:pre-wrap}
         </div>
         <div class="pair">
           <label class="field">Lettering<select id="book-font"><option value="style">Style default</option><option value="serif">Serif</option><option value="sans">Sans</option></select></label>
+          <label class="field">Spine title (optional)<input id="book-spine-title" class="text-input" type="text" value="" maxlength="40" placeholder="Same as title"></label>
           <label class="field">Author on spine<select id="book-spine-author"><option value="surname">Surname</option><option value="full">Full name</option><option value="none">None</option></select></label>
         </div>
         <div class="triple">
@@ -8338,9 +8343,9 @@ const bookCase = (() => {
     manuscript: {name: 'Illuminated manuscript', panel: 'oval', authorPos: 'top', titleAnchor: 'lower', look: {cover: 'rounded-plus-connected', coverRepeat: 28, bold: 0.4, spine: 'intersecting-circles', spineRepeat: 24, palette: ['#1f3f73', '#7a2e22', '#9c6f1c', '#2f6b4a']}, title: 'serif', author: 'serif', tracking: 0.1, frame: 'beads', corners: 'squares',
       initial: true, initialFont: 'blackletter', rule: 'dots', spine: 'beads', spineOrnament: 'quatrefoil', headband: 'stripes'},
   };
-  styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', look: {cover: '4-point-stars', coverRepeat: 11, bold: 0.3, spine: 'overlapping-circles', spineRepeat: 20, palette: ['#1f3a6e', '#2e7d8a', '#c98a00', '#c43d5c']}, title: 'sans', author: 'sans', tracking: 0.16,
+  styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', look: {cover: '4-point-stars', coverRepeat: 11, bold: 0.3, spine: 'overlapping-circles', spineRepeat: 20, palette: ['#1f3a6e', '#2e7d8a', '#c98a00', '#c43d5c']}, title: 'sans', author: 'sans', tracking: 0.16, spineTracking: 0.02, spineMargin: 3,
     frame: 'single', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
-    spineOrnament: 'star', headband: 'chevrons', art: 'guide', title_text: "The Hitchhiker's Guide to Gaming",
+    spineOrnament: 'star', headband: 'chevrons', art: 'guide', title_text: "The Hitchhiker's Guide to Gaming", spine_title: "Hitchhiker's Guide",
     author_text: 'Brick Hammer', spineAuthor: 'none', tagline: "Don't panic"};
   styles.arcade = {name: 'Ready Player One arcade', panel: 'stepped', authorPos: 'top', look: {cover: 'circuit-board', coverRepeat: 36, bold: 0.3, spine: 'pixel-dots', spineRepeat: 16, palette: ['#3d2c8d', '#00798c', '#d81b60', '#e08a00']}, title: 'sans', author: 'sans', tracking: 0.16,
     frame: 'arcade', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
@@ -8485,6 +8490,7 @@ const bookCase = (() => {
     const tracking = style.tracking;
     const caps = s => (o.capitals ? s.toUpperCase() : s).replace(/\s+/g, ' ').trim();
     const title = caps(o.title || ''), author = caps(o.author || '');
+    const spineTitle = caps(o.spineTitle || '') || title;
     const layers = [];
     const add = (name, slot, rings, halo = 0, kind = 'ornament') => {
       if (rings.length) layers.push({name, slot, rings, halo, kind});
@@ -8879,7 +8885,8 @@ const bookCase = (() => {
     const longest = comps.reduce((best, c) => (c[1] - c[0] > best[1] - best[0] ? c : best), comps[0]);
     const spineAt = t => [spine.stripCenter[0] + Up[0] * t, spine.stripCenter[1] + Up[1] * t];
     const sFrame = frame(spineAt(tCenter(longest)), neg(Up), L); // reading top to bottom, letters face the cover
-    const room = longest[1] - longest[0] - 2 * (panelOn ? 5 : 3.5);
+    const spineTracking = style.spineTracking ?? tracking;
+    const room = longest[1] - longest[0] - 2 * (panelOn ? (style.spineMargin ?? 5) : 3.5);
     const across = 2 * spine.halfStrip - 6;
     const spineText = [];
     const sFont = fontFor('title'), saFont = fontFor('author');
@@ -8888,27 +8895,27 @@ const bookCase = (() => {
     let sh = o.spineHeight, ah = Math.max(minHeight, o.spineHeight * 0.72);
     let sLines = [];
     for (let attempt = 0; attempt < 14; attempt++) {
-      sLines = title ? wrap(title.split(' ').filter(Boolean), line => measure(line, sFont, sh, tracking) <= room) : [];
+      sLines = spineTitle ? wrap(spineTitle.split(' ').filter(Boolean), line => measure(line, sFont, sh, spineTracking) <= room) : [];
       const gapS = Math.max(1.8, 0.4 * sh);
       const total = sLines.length * sh + Math.max(0, sLines.length - 1) * gapS + (spineAuthor ? gapS + ah : 0);
-      const tooLong = sLines.some(line => measure(line, sFont, sh, tracking) > room + 1e-6)
-        || (spineAuthor && measure(spineAuthor, saFont, ah, tracking) > room + 1e-6);
+      const tooLong = sLines.some(line => measure(line, sFont, sh, spineTracking) > room + 1e-6)
+        || (spineAuthor && measure(spineAuthor, saFont, ah, spineTracking) > room + 1e-6);
       if ((total <= across && !tooLong) || sh < 2.5) break;
       sh *= 0.93; ah *= 0.93;
     }
-    if (title && sh < minHeight) warnings.push(`Spine title is ${sh.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in; shorten the title or reduce the stroke.`);
+    if (spineTitle && sh < minHeight) warnings.push(`Spine title is ${sh.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in; shorten the title or reduce the stroke.`);
     else if (sh < o.spineHeight - 1e-6) warnings.push(`Spine title reduced to ${sh.toFixed(1)} mm to fit between the bands.`);
     const gap = Math.max(1.8, 0.4 * sh);
     const rows = [...sLines.map(text => ({text, font: sFont, h: sh})), ...(spineAuthor ? [{text: spineAuthor, font: saFont, h: ah}] : [])];
     const blockH = rows.reduce((sum, r) => sum + r.h, 0) + gap * Math.max(0, rows.length - 1);
     let yTop = blockH / 2;
     for (const row of rows) {
-      spineText.push(...textLines(row.text, row.font, row.h, -measure(row.text, row.font, row.h, tracking) / 2, yTop - row.h, tracking));
+      spineText.push(...textLines(row.text, row.font, row.h, -measure(row.text, row.font, row.h, spineTracking) / 2, yTop - row.h, spineTracking));
       yTop -= row.h + gap;
     }
     if (panelOn && rows.length) {
       const halfLen = Math.min((longest[1] - longest[0]) / 2 - 1.5,
-        Math.max(0, ...rows.map(r => measure(r.text, r.font, r.h, tracking))) / 2 + 3.5);
+        Math.max(0, ...rows.map(r => measure(r.text, r.font, r.h, spineTracking))) / 2 + 3.5);
       const halfAcross = Math.min(spine.halfStrip - 1.5, blockH / 2 + 3);
       panel(sFrame, 'Spine panel', -halfLen, -halfAcross, halfLen, halfAcross);
     }
@@ -9325,18 +9332,21 @@ const slicerProject = (() => {
         facets_removed: 0, facets_reversed: 0, backwards_edges: 0});
     }
     let count = 0;
+    const inlayFilaments = [];
     if (book) {
       const target = targets[0];
       const groups = book(target);
       if (!groups.length) throw Error('The book case layout is empty. Turn on a pattern or add text.');
       for (const groupItem of groups) {
         addModifier(target, groupItem.rings, groupItem.filament, 'Book case · ' + groupItem.names.slice(0, 2).join(', ') + (groupItem.names.length > 2 ? ' +' + (groupItem.names.length - 2) : '') + ' · First Layer Lab');
+        inlayFilaments.push(groupItem.filament);
         count++;
       }
     } else {
       for (const target of targets) {
         const rings = geometry.build(pattern, {...layout, width: target.width, height: target.height});
         addModifier(target, rings, filament, pattern.name + ' · First Layer Lab');
+        inlayFilaments.push(filament);
         count++;
       }
     }
@@ -9347,7 +9357,7 @@ const slicerProject = (() => {
     const serialize = doc => fflate.strToU8(new XMLSerializer().serializeToString(doc));
     files[modelName] = serialize(main.ownerDocument);
     files[modelConfigName] = serialize(config);
-    return {count, depth};
+    return {count, depth, base: [...targets[0].bases][0], inlays: [...new Set(inlayFilaments)]};
   }
 
   function setFirstLayerOrder(files, settings, first) {
@@ -9369,6 +9379,44 @@ const slicerProject = (() => {
     if (existing) existing.setAttribute('value', value);
     else plate.insertBefore(add(plate, 'metadata', {key, value}), plate.firstElementChild);
     files[modelConfigName] = fflate.strToU8(new XMLSerializer().serializeToString(config));
+  }
+
+  // Colour, base, colour: the inlay colours print first on layer 1 (so they must stick on
+  // their own), then the base builds walls on layers 1 and 2, then the colours return on layer 2
+  // (and any further inlay layers) to deposit into those walls. Layer 1 ends on the base and layer 2
+  // starts on it, so the two base passes share one filament load.
+  function passSequence(count, base, inlays, layers) {
+    const colours = inlays.filter(id => id !== base);
+    const rest = Array.from({length: count}, (_, index) => index + 1).filter(id => id !== base && !colours.includes(id));
+    return {
+      first: [...rest, ...colours, base],
+      other: layers > 1 ? [2, layers, base, ...colours, ...rest] : null,
+      layers: layers > 1 ? layers : 1,
+    };
+  }
+
+  function setPassOrder(files, settings, inlay, layers) {
+    const config = parse(files, modelConfigName);
+    const plates = children(config.documentElement, 'plate');
+    if (plates.length !== 1) throw Error('Use a single plate to set the colour, base, colour order.');
+    const plate = plates[0];
+    const printSequence = metadata(plate, 'print_sequence') || settings.print_sequence;
+    if (printSequence === 'by object' || printSequence === 'by_object') {
+      throw Error('Set Print sequence to By layer in Bambu Studio for the colour, base, colour order.');
+    }
+    const count = settings.filament_type.length;
+    const sequence = passSequence(count, inlay.base, inlay.inlays, layers);
+    const set = (key, value) => {
+      const existing = children(plate, 'metadata').find(node => node.getAttribute('key') === key);
+      if (value === null) { existing?.remove(); return; }
+      if (existing) existing.setAttribute('value', value);
+      else plate.insertBefore(add(plate, 'metadata', {key, value}), plate.firstElementChild);
+    };
+    set('first_layer_print_sequence', sequence.first.join(' '));
+    set('other_layers_print_sequence', sequence.other ? sequence.other.join(' ') : null);
+    set('other_layers_print_sequence_nums', sequence.other ? '1' : null);
+    files[modelConfigName] = fflate.strToU8(new XMLSerializer().serializeToString(config));
+    return sequence;
   }
 
   function build(source, options) {
@@ -9422,7 +9470,9 @@ const slicerProject = (() => {
       settings.different_settings_to_system = differences;
     }
     const inlay = options.mode === 'pattern' || options.mode === 'book' ? insertMeshes(files, settings, options) : null;
-    if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
+    let passes = null;
+    if (inlay && options.passOrder === 'passes' && slicer === 'Bambu Studio') passes = setPassOrder(files, settings, inlay, options.layers);
+    else if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
     if (options.palette) {
       // Style colours become the filament colours shown in the slicer.
       const colours = Array.isArray(settings.filament_colour) ? [...settings.filament_colour] : [];
@@ -9430,10 +9480,10 @@ const slicerProject = (() => {
       settings.filament_colour = colours;
     }
     files[processName] = fflate.strToU8(JSON.stringify(settings, null, 2));
-    return { bytes: fflate.zipSync(files, {level: 4}), inlay };
+    return { bytes: fflate.zipSync(files, {level: 4}), inlay, passes };
   }
 
-  return {open, build, bedFaces, processName, slicerName, inlayQuality};
+  return {open, build, bedFaces, passSequence, processName, slicerName, inlayQuality};
 })();
 
 
@@ -9829,7 +9879,7 @@ readInputs();
     function options() {
       const style = $('book-style').value;
       return {
-        style, tagline: $('book-tagline').value, panel: $('book-panel').value, title: $('book-title').value, author: $('book-author').value, capitals: $('book-capitals').checked,
+        style, tagline: $('book-tagline').value, panel: $('book-panel').value, title: $('book-title').value, spineTitle: $('book-spine-title').value, author: $('book-author').value, capitals: $('book-capitals').checked,
         font: $('book-font').value, spineAuthor: $('book-spine-author').value,
         stroke: Math.min(1.6, Math.max(0.8, $('book-stroke').valueAsNumber || 1)),
         halo: Math.min(4, Math.max(0.6, $('book-halo').valueAsNumber || 1.2)),
@@ -9908,10 +9958,12 @@ readInputs();
         $('book-title').value = style.title_text;
         $('book-author').value = style.author_text;
         $('book-tagline').value = style.tagline || '';
+        $('book-spine-title').value = style.spine_title || '';
       } else if (previousStyle?.title_text) {
         $('book-title').value = 'Brick Hammer';
         $('book-author').value = 'Your Name';
         $('book-tagline').value = '';
+        $('book-spine-title').value = '';
       }
       previousStyle = style;
     }
@@ -10003,7 +10055,7 @@ readInputs();
       clearTimeout(timer);
       timer = setTimeout(render, 250);
     }
-    const watched = ['book-style', 'book-panel', 'book-tagline', 'book-cover-pattern', 'book-palette', 'book-title', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
+    const watched = ['book-style', 'book-panel', 'book-tagline', 'book-cover-pattern', 'book-palette', 'book-title', 'book-spine-title', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
       'book-spine-height', 'book-stroke', 'book-halo', 'book-capitals', 'book-initial', 'book-belly', 'book-belly-text',
       'book-pattern', 'book-spine-pattern', 'book-spine-repeat', 'book-cover-repeat', 'book-bold', 'book-cover', 'book-outside', ...slotIds.map(id => 'book-slot-' + id)];
     for (const id of watched) $(id).addEventListener('input', () => {
@@ -10033,7 +10085,13 @@ readInputs();
     $('project-pattern-controls').hidden = !applying;
     $('project-filament-field').hidden = mode.value === 'book';
     $('project-book-controls').hidden = mode.value !== 'book';
-    $('project-order-controls').hidden = !files || slicer !== 'Bambu Studio' || filament.options.length < 2;
+    const passMode = Boolean(files) && slicer === 'Bambu Studio' && (mode.value === 'pattern' || mode.value === 'book');
+    $('project-pass-controls').hidden = !passMode;
+    const passes = passMode && $('project-pass-order').value === 'passes';
+    $('project-order-controls').hidden = !files || slicer !== 'Bambu Studio' || filament.options.length < 2 || passes;
+    if (passMode) $('project-pass-note').textContent = passes
+      ? 'Layer 1 prints the inlay colours first, then the base. Layer 2 prints the base again, then the inlay colours, so the colours get a second pass into walls the base has already built. Needs one Bambu Studio plate in By layer mode; adds about one base pass per inlay layer and no extra filament loads.'
+      : 'Uses the first-layer filament order below, and Bambu Studio orders the other layers.';
     $('project-seam-controls').hidden = !files || typeof process?.seam_position !== 'string';
     $('project-wipe-controls').hidden = !files || !process || !('wipe_before_external_loop' in process);
     profileNote.hidden = profile.value !== 'quality';
@@ -10118,6 +10176,7 @@ readInputs();
     }
     sync();
   });
+  $('project-pass-order').addEventListener('change', sync);
   fileInput.addEventListener('change', () => load(fileInput.files[0]));
   drop.addEventListener('dragover', event => {event.preventDefault(); drop.classList.add('dragging');});
   drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
@@ -10138,7 +10197,7 @@ readInputs();
     const order = $('project-order-controls').hidden ? '0' : firstFilament.value;
     const inlayFilament = projectMode === 'book' ? book.slots().pattern : Number(filament.value);
     const options = {mode: projectMode, quality: profile.value === 'quality', pattern, layout, layers: Number($('project-layers').value),
-      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order),
+      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
       skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
       initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber,
       seam: seam.value, wipeBeforeOuterWall: wipe.checked,
@@ -10159,7 +10218,7 @@ readInputs();
       const suffix = patternSuffix + setupSuffix;
       const skirt = options.skirt ? '-skirt' : '';
       const seamSuffix = $('project-seam-controls').hidden || options.seam === 'keep' ? '' : '-seam-' + options.seam;
-      const orderSuffix = options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
+      const orderSuffix = result.passes ? '-passes' : options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
       await download(result.bytes, 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml',
         originalName.replace(/\.3mf$/i, '') + suffix + skirt + seamSuffix + orderSuffix + '.3mf');
       if (request !== loadRequest) return;

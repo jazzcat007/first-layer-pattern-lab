@@ -134,9 +134,9 @@ const bookCase = (() => {
     manuscript: {name: 'Illuminated manuscript', panel: 'oval', authorPos: 'top', titleAnchor: 'lower', look: {cover: 'rounded-plus-connected', coverRepeat: 28, bold: 0.4, spine: 'intersecting-circles', spineRepeat: 24, palette: ['#1f3f73', '#7a2e22', '#9c6f1c', '#2f6b4a']}, title: 'serif', author: 'serif', tracking: 0.1, frame: 'beads', corners: 'squares',
       initial: true, initialFont: 'blackletter', rule: 'dots', spine: 'beads', spineOrnament: 'quatrefoil', headband: 'stripes'},
   };
-  styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', look: {cover: '4-point-stars', coverRepeat: 11, bold: 0.3, spine: 'overlapping-circles', spineRepeat: 20, palette: ['#1f3a6e', '#2e7d8a', '#c98a00', '#c43d5c']}, title: 'sans', author: 'sans', tracking: 0.16,
+  styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', look: {cover: '4-point-stars', coverRepeat: 11, bold: 0.3, spine: 'overlapping-circles', spineRepeat: 20, palette: ['#1f3a6e', '#2e7d8a', '#c98a00', '#c43d5c']}, title: 'sans', author: 'sans', tracking: 0.16, spineTracking: 0.02, spineMargin: 3,
     frame: 'single', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
-    spineOrnament: 'star', headband: 'chevrons', art: 'guide', title_text: "The Hitchhiker's Guide to Gaming",
+    spineOrnament: 'star', headband: 'chevrons', art: 'guide', title_text: "The Hitchhiker's Guide to Gaming", spine_title: "Hitchhiker's Guide",
     author_text: 'Brick Hammer', spineAuthor: 'none', tagline: "Don't panic"};
   styles.arcade = {name: 'Ready Player One arcade', panel: 'stepped', authorPos: 'top', look: {cover: 'circuit-board', coverRepeat: 36, bold: 0.3, spine: 'pixel-dots', spineRepeat: 16, palette: ['#3d2c8d', '#00798c', '#d81b60', '#e08a00']}, title: 'sans', author: 'sans', tracking: 0.16,
     frame: 'arcade', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
@@ -281,6 +281,7 @@ const bookCase = (() => {
     const tracking = style.tracking;
     const caps = s => (o.capitals ? s.toUpperCase() : s).replace(/\s+/g, ' ').trim();
     const title = caps(o.title || ''), author = caps(o.author || '');
+    const spineTitle = caps(o.spineTitle || '') || title;
     const layers = [];
     const add = (name, slot, rings, halo = 0, kind = 'ornament') => {
       if (rings.length) layers.push({name, slot, rings, halo, kind});
@@ -675,7 +676,8 @@ const bookCase = (() => {
     const longest = comps.reduce((best, c) => (c[1] - c[0] > best[1] - best[0] ? c : best), comps[0]);
     const spineAt = t => [spine.stripCenter[0] + Up[0] * t, spine.stripCenter[1] + Up[1] * t];
     const sFrame = frame(spineAt(tCenter(longest)), neg(Up), L); // reading top to bottom, letters face the cover
-    const room = longest[1] - longest[0] - 2 * (panelOn ? 5 : 3.5);
+    const spineTracking = style.spineTracking ?? tracking;
+    const room = longest[1] - longest[0] - 2 * (panelOn ? (style.spineMargin ?? 5) : 3.5);
     const across = 2 * spine.halfStrip - 6;
     const spineText = [];
     const sFont = fontFor('title'), saFont = fontFor('author');
@@ -684,27 +686,27 @@ const bookCase = (() => {
     let sh = o.spineHeight, ah = Math.max(minHeight, o.spineHeight * 0.72);
     let sLines = [];
     for (let attempt = 0; attempt < 14; attempt++) {
-      sLines = title ? wrap(title.split(' ').filter(Boolean), line => measure(line, sFont, sh, tracking) <= room) : [];
+      sLines = spineTitle ? wrap(spineTitle.split(' ').filter(Boolean), line => measure(line, sFont, sh, spineTracking) <= room) : [];
       const gapS = Math.max(1.8, 0.4 * sh);
       const total = sLines.length * sh + Math.max(0, sLines.length - 1) * gapS + (spineAuthor ? gapS + ah : 0);
-      const tooLong = sLines.some(line => measure(line, sFont, sh, tracking) > room + 1e-6)
-        || (spineAuthor && measure(spineAuthor, saFont, ah, tracking) > room + 1e-6);
+      const tooLong = sLines.some(line => measure(line, sFont, sh, spineTracking) > room + 1e-6)
+        || (spineAuthor && measure(spineAuthor, saFont, ah, spineTracking) > room + 1e-6);
       if ((total <= across && !tooLong) || sh < 2.5) break;
       sh *= 0.93; ah *= 0.93;
     }
-    if (title && sh < minHeight) warnings.push(`Spine title is ${sh.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in; shorten the title or reduce the stroke.`);
+    if (spineTitle && sh < minHeight) warnings.push(`Spine title is ${sh.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in; shorten the title or reduce the stroke.`);
     else if (sh < o.spineHeight - 1e-6) warnings.push(`Spine title reduced to ${sh.toFixed(1)} mm to fit between the bands.`);
     const gap = Math.max(1.8, 0.4 * sh);
     const rows = [...sLines.map(text => ({text, font: sFont, h: sh})), ...(spineAuthor ? [{text: spineAuthor, font: saFont, h: ah}] : [])];
     const blockH = rows.reduce((sum, r) => sum + r.h, 0) + gap * Math.max(0, rows.length - 1);
     let yTop = blockH / 2;
     for (const row of rows) {
-      spineText.push(...textLines(row.text, row.font, row.h, -measure(row.text, row.font, row.h, tracking) / 2, yTop - row.h, tracking));
+      spineText.push(...textLines(row.text, row.font, row.h, -measure(row.text, row.font, row.h, spineTracking) / 2, yTop - row.h, spineTracking));
       yTop -= row.h + gap;
     }
     if (panelOn && rows.length) {
       const halfLen = Math.min((longest[1] - longest[0]) / 2 - 1.5,
-        Math.max(0, ...rows.map(r => measure(r.text, r.font, r.h, tracking))) / 2 + 3.5);
+        Math.max(0, ...rows.map(r => measure(r.text, r.font, r.h, spineTracking))) / 2 + 3.5);
       const halfAcross = Math.min(spine.halfStrip - 1.5, blockH / 2 + 3);
       panel(sFrame, 'Spine panel', -halfLen, -halfAcross, halfLen, halfAcross);
     }

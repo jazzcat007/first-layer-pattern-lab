@@ -303,18 +303,21 @@ const slicerProject = (() => {
         facets_removed: 0, facets_reversed: 0, backwards_edges: 0});
     }
     let count = 0;
+    const inlayFilaments = [];
     if (book) {
       const target = targets[0];
       const groups = book(target);
       if (!groups.length) throw Error('The book case layout is empty. Turn on a pattern or add text.');
       for (const groupItem of groups) {
         addModifier(target, groupItem.rings, groupItem.filament, 'Book case · ' + groupItem.names.slice(0, 2).join(', ') + (groupItem.names.length > 2 ? ' +' + (groupItem.names.length - 2) : '') + ' · First Layer Lab');
+        inlayFilaments.push(groupItem.filament);
         count++;
       }
     } else {
       for (const target of targets) {
         const rings = geometry.build(pattern, {...layout, width: target.width, height: target.height});
         addModifier(target, rings, filament, pattern.name + ' · First Layer Lab');
+        inlayFilaments.push(filament);
         count++;
       }
     }
@@ -325,7 +328,7 @@ const slicerProject = (() => {
     const serialize = doc => fflate.strToU8(new XMLSerializer().serializeToString(doc));
     files[modelName] = serialize(main.ownerDocument);
     files[modelConfigName] = serialize(config);
-    return {count, depth};
+    return {count, depth, base: [...targets[0].bases][0], inlays: [...new Set(inlayFilaments)]};
   }
 
   function setFirstLayerOrder(files, settings, first) {
@@ -347,6 +350,44 @@ const slicerProject = (() => {
     if (existing) existing.setAttribute('value', value);
     else plate.insertBefore(add(plate, 'metadata', {key, value}), plate.firstElementChild);
     files[modelConfigName] = fflate.strToU8(new XMLSerializer().serializeToString(config));
+  }
+
+  // Colour, base, colour: the inlay colours print first on layer 1 (so they must stick on
+  // their own), then the base builds walls on layers 1 and 2, then the colours return on layer 2
+  // (and any further inlay layers) to deposit into those walls. Layer 1 ends on the base and layer 2
+  // starts on it, so the two base passes share one filament load.
+  function passSequence(count, base, inlays, layers) {
+    const colours = inlays.filter(id => id !== base);
+    const rest = Array.from({length: count}, (_, index) => index + 1).filter(id => id !== base && !colours.includes(id));
+    return {
+      first: [...rest, ...colours, base],
+      other: layers > 1 ? [2, layers, base, ...colours, ...rest] : null,
+      layers: layers > 1 ? layers : 1,
+    };
+  }
+
+  function setPassOrder(files, settings, inlay, layers) {
+    const config = parse(files, modelConfigName);
+    const plates = children(config.documentElement, 'plate');
+    if (plates.length !== 1) throw Error('Use a single plate to set the colour, base, colour order.');
+    const plate = plates[0];
+    const printSequence = metadata(plate, 'print_sequence') || settings.print_sequence;
+    if (printSequence === 'by object' || printSequence === 'by_object') {
+      throw Error('Set Print sequence to By layer in Bambu Studio for the colour, base, colour order.');
+    }
+    const count = settings.filament_type.length;
+    const sequence = passSequence(count, inlay.base, inlay.inlays, layers);
+    const set = (key, value) => {
+      const existing = children(plate, 'metadata').find(node => node.getAttribute('key') === key);
+      if (value === null) { existing?.remove(); return; }
+      if (existing) existing.setAttribute('value', value);
+      else plate.insertBefore(add(plate, 'metadata', {key, value}), plate.firstElementChild);
+    };
+    set('first_layer_print_sequence', sequence.first.join(' '));
+    set('other_layers_print_sequence', sequence.other ? sequence.other.join(' ') : null);
+    set('other_layers_print_sequence_nums', sequence.other ? '1' : null);
+    files[modelConfigName] = fflate.strToU8(new XMLSerializer().serializeToString(config));
+    return sequence;
   }
 
   function build(source, options) {
@@ -400,7 +441,9 @@ const slicerProject = (() => {
       settings.different_settings_to_system = differences;
     }
     const inlay = options.mode === 'pattern' || options.mode === 'book' ? insertMeshes(files, settings, options) : null;
-    if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
+    let passes = null;
+    if (inlay && options.passOrder === 'passes' && slicer === 'Bambu Studio') passes = setPassOrder(files, settings, inlay, options.layers);
+    else if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
     if (options.palette) {
       // Style colours become the filament colours shown in the slicer.
       const colours = Array.isArray(settings.filament_colour) ? [...settings.filament_colour] : [];
@@ -408,8 +451,8 @@ const slicerProject = (() => {
       settings.filament_colour = colours;
     }
     files[processName] = fflate.strToU8(JSON.stringify(settings, null, 2));
-    return { bytes: fflate.zipSync(files, {level: 4}), inlay };
+    return { bytes: fflate.zipSync(files, {level: 4}), inlay, passes };
   }
 
-  return {open, build, bedFaces, processName, slicerName, inlayQuality};
+  return {open, build, bedFaces, passSequence, processName, slicerName, inlayQuality};
 })();
