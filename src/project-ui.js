@@ -34,8 +34,9 @@
     let faces = null, timer = 0, activated = false, lastError = '';
     const spineSelect = $('book-spine-pattern');
     for (const pattern of [...catalog].sort((a, b) => a.name.localeCompare(b.name))) spineSelect.append(new Option(pattern.name, pattern.id));
-    spineSelect.value = 'moroccan';
-    $('book-spine-repeat').value = 20;
+    const coverSelect = $('book-cover-pattern');
+    for (const pattern of [...catalog].sort((a, b) => a.name.localeCompare(b.name))) coverSelect.append(new Option(pattern.name, pattern.id));
+    let palette = bookCase.styles.gilt.look.palette;
 
     function slots() {
       return Object.fromEntries(slotIds.map(id => [id, Number($('book-slot-' + id).value) || 0]));
@@ -68,7 +69,7 @@
       const result = {cover: null, spine: null};
       if (!opts.usePattern) return result;
       const bold = clamp('book-bold', 0, 0.8, 0.3);
-      result.cover = tiled(selected(), target, clamp('book-cover-repeat', 6, 80, 36), bold);
+      result.cover = tiled(catalog.find(p => p.id === coverSelect.value), target, clamp('book-cover-repeat', 6, 80, 36), bold);
       const spineId = spineSelect.value;
       if (spineId === 'same') result.spine = 'same';
       else if (spineId !== 'none') result.spine = tiled(catalog.find(p => p.id === spineId), target, clamp('book-spine-repeat', 6, 60, 20), bold);
@@ -83,7 +84,13 @@
     function builder() {
       return target => compose(target).result.groups;
     }
+    function paletteMap() {
+      const picks = slots(), map = {};
+      slotIds.forEach((id, k) => { if (picks[id] && !(picks[id] in map)) map[picks[id]] = palette[k]; });
+      return map;
+    }
     function colour(index) {
+      if (mode.value === 'book' && $('book-palette').checked && paletteMap()[index]) return paletteMap()[index];
       const raw = process?.filament_colour?.[index - 1];
       return /^#[0-9a-f]{6}/i.test(raw || '') ? raw.slice(0, 7) : ['#e9e2d0', '#7a2e22', '#2f4f3a', '#c89b3c', '#26364f'][(index - 1) % 5];
     }
@@ -104,6 +111,13 @@
       $('book-initial').checked = style.initial;
       $('book-spine-author').value = style.spineAuthor || 'surname';
       $('book-cover-height').value = style.coverHeight || 7;
+      const look = style.look;
+      coverSelect.value = look.cover;
+      $('book-cover-repeat').value = look.coverRepeat;
+      $('book-bold').value = look.bold;
+      spineSelect.value = look.spine;
+      $('book-spine-repeat').value = look.spineRepeat;
+      palette = look.palette;
       // A style with its own wording fills the text fields; other styles keep the default text.
       if (style.title_text) {
         $('book-title').value = style.title_text;
@@ -204,7 +218,7 @@
       clearTimeout(timer);
       timer = setTimeout(render, 250);
     }
-    const watched = ['book-style', 'book-panel', 'book-tagline', 'book-title', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
+    const watched = ['book-style', 'book-panel', 'book-tagline', 'book-cover-pattern', 'book-palette', 'book-title', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
       'book-spine-height', 'book-stroke', 'book-halo', 'book-capitals', 'book-initial', 'book-belly', 'book-belly-text',
       'book-pattern', 'book-spine-pattern', 'book-spine-repeat', 'book-cover-repeat', 'book-bold', 'book-cover', 'book-outside', ...slotIds.map(id => 'book-slot-' + id)];
     for (const id of watched) $(id).addEventListener('input', () => {
@@ -213,16 +227,14 @@
       schedule();
     });
     for (const id of ['patterns', 'reset']) $(id).addEventListener('click', () => { patternLabel(); schedule(); });
-    function patternLabel() {
-      $('book-pattern-label').textContent = 'Cover pattern: ' + selected().name + '. Choose it in the pattern library above.';
-    }
+    function patternLabel() {}
     return {
-      slots, builder, schedule,
+      slots, builder, schedule, paletteMap,
       reset() { faces = null; },
       loaded() { if (mode.value === 'book') schedule(); },
       activate() {
         if (mode.value !== 'book') return;
-        if (!activated && state.id === initialPattern) cards.get('circuit-board')?.click();
+        if (!activated) applyStyle();
         activated = true;
         patternLabel();
         schedule();
@@ -345,7 +357,8 @@
       skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
       initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber,
       seam: seam.value, wipeBeforeOuterWall: wipe.checked,
-      book: projectMode === 'book' ? book.builder() : undefined};
+      book: projectMode === 'book' ? book.builder() : undefined,
+      palette: projectMode === 'book' && $('book-palette').checked ? book.paletteMap() : undefined};
     const source = files, originalName = fileName, sourceSlicer = slicer;
     const request = loadRequest;
     working = true;

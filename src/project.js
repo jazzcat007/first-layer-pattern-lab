@@ -401,6 +401,12 @@ const slicerProject = (() => {
     }
     const inlay = options.mode === 'pattern' || options.mode === 'book' ? insertMeshes(files, settings, options) : null;
     if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
+    if (options.palette) {
+      // Style colours become the filament colours shown in the slicer.
+      const colours = Array.isArray(settings.filament_colour) ? [...settings.filament_colour] : [];
+      for (const [number, hex] of Object.entries(options.palette)) colours[Number(number) - 1] = hex;
+      settings.filament_colour = colours;
+    }
     files[processName] = fflate.strToU8(JSON.stringify(settings, null, 2));
     return { bytes: fflate.zipSync(files, {level: 4}), inlay };
   }

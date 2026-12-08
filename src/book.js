@@ -125,24 +125,24 @@ const bookCase = (() => {
 
   // ---------- styles ----------
   const styles = {
-    gilt: {name: 'Victorian gilt', panel: 'cartouche', title: 'serif', author: 'serif', tracking: 0.1, frame: 'double', corners: 'diamond',
+    gilt: {name: 'Victorian gilt', panel: 'cartouche', look: {cover: 'overlapping-diamonds', coverRepeat: 24, bold: 0.3, spine: 'moroccan', spineRepeat: 20, palette: ['#7a2e22', '#2f4f3a', '#b88a2a', '#26364f']}, title: 'serif', author: 'serif', tracking: 0.1, frame: 'double', corners: 'diamond',
       initial: true, initialFont: 'serif', rule: 'fleuron', spine: 'rules', spineOrnament: 'diamond', headband: 'stripes'},
-    deco: {name: 'Art Deco', panel: 'stepped', title: 'sans', author: 'sans', tracking: 0.28, frame: 'stepped', corners: 'bars',
+    deco: {name: 'Art Deco', panel: 'stepped', titleAnchor: 'center', look: {cover: 'cork-screw', coverRepeat: 24, bold: 0.3, spine: 'curtain', spineRepeat: 20, palette: ['#1f6f66', '#1d1d21', '#a8841f', '#b5342c']}, title: 'sans', author: 'sans', tracking: 0.28, frame: 'stepped', corners: 'bars',
       initial: false, initialFont: 'sans', rule: 'bars', spine: 'double-rules', spineOrnament: 'bar', headband: 'chevrons'},
-    label: {name: 'Library cloth', panel: 'rounded', title: 'sans', author: 'serif', tracking: 0.14, frame: 'none', corners: 'none',
+    label: {name: 'Library cloth', panel: 'rounded', authorPos: 'top', look: {cover: 'parkay-floor', coverRepeat: 24, bold: 0.3, spine: 'diagonal-lines', spineRepeat: 14, palette: ['#7d8f69', '#5d6f4e', '#2b2b2b', '#a3342c']}, title: 'sans', author: 'serif', tracking: 0.14, frame: 'none', corners: 'none',
       initial: false, initialFont: 'serif', rule: 'none', spine: 'label', spineOrnament: 'none', headband: 'solid'},
-    manuscript: {name: 'Illuminated manuscript', panel: 'oval', title: 'serif', author: 'serif', tracking: 0.1, frame: 'beads', corners: 'squares',
+    manuscript: {name: 'Illuminated manuscript', panel: 'oval', authorPos: 'top', titleAnchor: 'lower', look: {cover: 'rounded-plus-connected', coverRepeat: 28, bold: 0.4, spine: 'intersecting-circles', spineRepeat: 24, palette: ['#1f3f73', '#7a2e22', '#9c6f1c', '#2f6b4a']}, title: 'serif', author: 'serif', tracking: 0.1, frame: 'beads', corners: 'squares',
       initial: true, initialFont: 'blackletter', rule: 'dots', spine: 'beads', spineOrnament: 'quatrefoil', headband: 'stripes'},
   };
-  styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', title: 'sans', author: 'sans', tracking: 0.16,
+  styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', look: {cover: '4-point-stars', coverRepeat: 11, bold: 0.3, spine: 'overlapping-circles', spineRepeat: 20, palette: ['#1f3a6e', '#2e7d8a', '#c98a00', '#c43d5c']}, title: 'sans', author: 'sans', tracking: 0.16,
     frame: 'single', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
     spineOrnament: 'star', headband: 'chevrons', art: 'guide', title_text: "The Hitchhiker's Guide to Gaming",
     author_text: 'Brick Hammer', spineAuthor: 'none', tagline: "Don't panic"};
-  styles.arcade = {name: 'Ready Player One arcade', panel: 'stepped', title: 'sans', author: 'sans', tracking: 0.16,
+  styles.arcade = {name: 'Ready Player One arcade', panel: 'stepped', authorPos: 'top', look: {cover: 'circuit-board', coverRepeat: 36, bold: 0.3, spine: 'pixel-dots', spineRepeat: 16, palette: ['#3d2c8d', '#00798c', '#d81b60', '#e08a00']}, title: 'sans', author: 'sans', tracking: 0.16,
     frame: 'arcade', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
     spineOrnament: 'plus', headband: 'stripes', art: 'arcade', title_text: 'Ready Player One',
     author_text: 'Brick Hammer', spineAuthor: 'none', tagline: 'Press start', coverHeight: 5.5};
-  styles.dungeon = {name: 'Dungeon Crawler Carl', panel: 'stepped', taglinePanel: 'cartouche', title: 'sans', author: 'sans',
+  styles.dungeon = {name: 'Dungeon Crawler Carl', panel: 'stepped', taglineFirst: true, look: {cover: 'aztec', coverRepeat: 24, bold: 0.3, spine: 'brick-wall', spineRepeat: 20, palette: ['#555a5e', '#3b3e40', '#a8631a', '#8c1c13']}, taglinePanel: 'cartouche', title: 'sans', author: 'sans',
     tracking: 0.14, frame: 'brick', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'rules',
     spineOrnament: 'diamond', headband: 'chevrons', art: 'dungeon', title_text: 'Dungeon Crawler Carl',
     author_text: 'Brick Hammer', spineAuthor: 'none', tagline: 'Achievement', coverHeight: 6};
@@ -359,9 +359,14 @@ const bookCase = (() => {
       gilt('Cover frame', union(bricks.map(b => ringIn(coverFrame, b))));
     }
     if (style.frame === 'arcade') {
-      gilt('Cover frame', strokes(coverFrame, [steppedRect(-hw + frameInset, -hh + frameInset, hw - frameInset, hh - frameInset, 3.2)], w, true));
-      const i2 = frameInset + w + 1.3;
-      gilt('Cover frame', strokes(coverFrame, [steppedRect(-hw + i2, -hh + i2, hw - i2, hh - i2, 2.2)], 0.8, true));
+      // Pixel corner brackets instead of a full frame.
+      const x0 = -hw + frameInset, x1 = hw - frameInset, y0 = -hh + frameInset, y1 = hh - frameInset, L = 14;
+      gilt('Cover frame', strokes(coverFrame, [
+        [[x0 + L, y0], [x0, y0], [x0, y0 + L]], [[x1 - L, y0], [x1, y0], [x1, y0 + L]],
+        [[x0 + L, y1], [x0, y1], [x0, y1 - L]], [[x1 - L, y1], [x1, y1], [x1, y1 - L]]], 1.6));
+      const m = 2.6;
+      gilt('Cover frame', union([[x0 + m, y0 + m], [x1 - m - 1.4, y0 + m], [x0 + m, y1 - m - 1.4], [x1 - m - 1.4, y1 - m - 1.4]]
+        .map(([x, y]) => ringIn(coverFrame, rect(x, y, x + 1.4, y + 1.4)))));
     }
     if (style.frame === 'single') {
       gilt('Cover frame', strokes(coverFrame, [roundRect(-hw + frameInset, -hh + frameInset, hw - frameInset, hh - frameInset, 4)], w, true));
@@ -400,7 +405,7 @@ const bookCase = (() => {
         }));
         return {body: union(body), mark: union(mark)};
       };
-      const yMid = -hh * 0.1, yRow2 = -hh * 0.34;
+      const yMid = -hh * 0.22, yRow2 = -hh * 0.5;
       const heart = pixels(['.11.11.', '1111111', '1111111', '.11111.', '..111..', '...1...'], -hw * 0.45, yMid, [[1, 1]]);
       add('Heart', 'accent', heart.body, 0.5);
       gilt('Heart', heart.mark);
@@ -474,8 +479,51 @@ const bookCase = (() => {
     }
     if (th < th0 - 1e-6) warnings.push(`Cover title reduced to ${th.toFixed(1)} mm to fit.`);
     if (th < minHeight) warnings.push(`Cover title is ${th.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
-    const titleTop = hh - textInset - 3 - (panelOn ? 3 : 0);
-    const titleBottom = titleTop - Math.max(initialBox ? initialBox - 1.2 : 0, linesOut.length * (th + lineGap) - lineGap);
+    // Author and tagline layouts come first so each style can arrange the cover differently.
+    const authorFont = fontFor('author');
+    let cah = Math.min(5.5, Math.max(th * 0.8, 4.6)), aLines = [];
+    if (author) {
+      // Prefer one line: shrink down to 4.2 mm before wrapping to two.
+      for (let size = cah; size >= 4.2; size *= 0.95) {
+        if (measure(author, authorFont, size, tracking) <= availableW) { cah = size; break; }
+      }
+      for (let attempt = 0; attempt < 12; attempt++) {
+        aLines = wrap(author.split(' ').filter(Boolean), line => measure(line, authorFont, cah, tracking) <= availableW);
+        if (aLines.every(line => measure(line, authorFont, cah, tracking) <= availableW + 1e-6) && aLines.length <= 2) break;
+        cah *= 0.92;
+      }
+      if (cah < minHeight) warnings.push(`Cover author is ${cah.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
+    }
+    const authorH = author ? (aLines.length - 1) * cah * 1.6 + cah + 6.4 : 0;
+    const tagline = caps(o.tagline === undefined ? (style.tagline || '') : o.tagline);
+    const tFont = fontFor('title');
+    let tH = Math.min(7.5, Math.max(th, 5) * 1.1);
+    if (tagline) {
+      const tFit = measure(tagline, tFont, tH, tracking);
+      if (tFit > availableW - 8) tH *= (availableW - 8) / tFit;
+      if (tH < minHeight) warnings.push(`Tagline is ${tH.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
+    }
+    const pillH = tagline ? tH + 6 : 0;
+    const ruleOn = style.rule !== 'none';
+    const titleSpan = Math.max(initialBox ? initialBox - 1.2 : 0, linesOut.length * (th + lineGap) - lineGap);
+    const titleBlockH = (title ? titleSpan + 4.7 + (ruleOn ? 8.5 : 3.5) : 0) + (tagline && !style.taglineFirst ? 3.5 + pillH : 0);
+    let cursor = hh - textInset - 3 - (panelOn ? 3 : 0) + 4.7;          // top edge available for stacked blocks
+    let authorTop = -hh + textInset + 4 - 3.2 + authorH, taglineTopY = null;
+    let floor = authorTop - authorH - 3.5;                                // lowest edge for the title stack
+    if (author && style.authorPos === 'top') {
+      authorTop = cursor;
+      cursor -= authorH + 3.5;
+      floor = -hh + textInset;
+    }
+    if (tagline && style.taglineFirst) {
+      taglineTopY = cursor;
+      cursor -= pillH + 3.5;
+    }
+    let stackTop = cursor;
+    if (style.titleAnchor === 'center') stackTop = (cursor + floor) / 2 + titleBlockH / 2;
+    else if (style.titleAnchor === 'lower') stackTop = floor + titleBlockH + 2;
+    const titleTop = stackTop - 4.7;
+    const titleBottom = titleTop - titleSpan;
     const ruleY = titleBottom - 5;
     const coverText = [];
     if (title && panelOn) {
@@ -522,43 +570,23 @@ const bookCase = (() => {
     } else if (title && style.rule === 'dots') {
       gilt('Title rule', union([-6, 0, 6].map(x => circle(coverFrame, x, ruleY, 1.1, 14))));
     }
-    const tagline = caps(o.tagline === undefined ? (style.tagline || '') : o.tagline);
     if (tagline) {
-      const tFont = fontFor('title');
-      let tH = Math.min(7.5, Math.max(th, 5) * 1.1);
-      const room2 = availableW - 8;
-      const tWidth = measure(tagline, tFont, tH, tracking);
-      if (tWidth > room2) tH *= room2 / tWidth;
-      if (tH < minHeight) warnings.push(`Tagline is ${tH.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
-      const topEdge = (title ? (style.rule !== 'none' ? ruleY - 3.5 : titleBottom - 3.5) : titleTop) - 3.5;
-      const pillH = tH + 6, yb = topEdge - pillH;
       const tW = measure(tagline, tFont, tH, tracking);
+      const topEdge = style.taglineFirst ? taglineTopY : (title ? (ruleOn ? ruleY - 3.5 : titleBottom - 3.5) : titleTop) - 3.5;
+      const yb = topEdge - pillH;
       if (panelOn) panel(coverFrame, 'Tagline panel', -tW / 2 - 5, yb, tW / 2 + 5, yb + pillH, style.taglinePanel || 'oval');
       coverText.push(...textLines(tagline, tFont, tH, -tW / 2, yb + (pillH - tH) / 2, tracking));
     }
-    // Author near the foot of the cover.
-    const authorFont = fontFor('author');
+    // Author at the foot of the cover, or at the head in styles that put it there.
     if (author) {
-      let ah = Math.min(5.5, Math.max(th * 0.8, 4.6));
-      let aLines = [];
-      // Prefer one line: shrink down to 4.2 mm before wrapping to two.
-      for (let size = ah; size >= 4.2; size *= 0.95) {
-        if (measure(author, authorFont, size, tracking) <= availableW) { ah = size; break; }
-      }
-      for (let attempt = 0; attempt < 12; attempt++) {
-        aLines = wrap(author.split(' ').filter(Boolean), line => measure(line, authorFont, ah, tracking) <= availableW);
-        if (aLines.every(line => measure(line, authorFont, ah, tracking) <= availableW + 1e-6) && aLines.length <= 2) break;
-        ah *= 0.92;
-      }
-      if (ah < minHeight) warnings.push(`Cover author is ${ah.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
+      const aBottom = authorTop - authorH;
       if (panelOn) {
-        const half = Math.min(Math.max(...aLines.map(line => measure(line, authorFont, ah, tracking))) / 2 + 4, hw - textInset + 0.5);
-        const bottom = -hh + textInset + 4 - 3.2;
-        panel(coverFrame, 'Author panel', -half, bottom, half, -hh + textInset + 4 + (aLines.length - 1) * ah * 1.6 + ah + 3.2);
+        const half = Math.min(Math.max(...aLines.map(line => measure(line, authorFont, cah, tracking))) / 2 + 4, hw - textInset + 0.5);
+        panel(coverFrame, 'Author panel', -half, aBottom, half, authorTop);
       }
       aLines.forEach((line, i) => {
-        const y = -hh + textInset + 4 + (aLines.length - 1 - i) * ah * 1.6;
-        coverText.push(...textLines(line, authorFont, ah, -measure(line, authorFont, ah, tracking) / 2, y, tracking));
+        const y = aBottom + 3.2 + (aLines.length - 1 - i) * cah * 1.6;
+        coverText.push(...textLines(line, authorFont, cah, -measure(line, authorFont, cah, tracking) / 2, y, tracking));
       });
     }
     if (style.art === 'guide' || style.art === 'arcade' || style.art === 'dungeon') {
@@ -710,7 +738,15 @@ const bookCase = (() => {
       const cut = union(above.flatMap(next => next.kind === 'mask' ? next.rings
         : offset(next.rings, next.kind === 'text' ? Math.max(next.halo, 0.6) : next.halo)));
       let rings = difference(layer.rings, cut);
-      if (layer.kind !== 'pattern') rings = intersection(rings, inset);
+      if (layer.kind === 'pattern') {
+        // Drop crumbs left where a panel or ornament slices a pattern shape (under about 1 mm across).
+        rings = rings.filter(ring => {
+          if (C.Clipper.Area(ring) < 0) return true;                      // holes stay
+          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+          for (const {X, Y} of ring) { x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+          return Math.min(x1 - x0, y1 - y0) >= 1.0 * U && C.Clipper.Area(ring) >= 1.2 * U * U;
+        });
+      } else rings = intersection(rings, inset);
       if (rings.length) resolved.push({...layer, rings});
     }
     const bySlot = new Map();
