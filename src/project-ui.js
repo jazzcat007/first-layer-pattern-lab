@@ -102,14 +102,14 @@
     function applyStyle() {
       const style = bookCase.styles[$('book-style').value];
       $('book-initial').checked = style.initial;
-      // A style with its own wording fills the text fields; other styles keep Richard's text.
+      // A style with its own wording fills the text fields; other styles keep the default text.
       if (style.title_text) {
         $('book-title').value = style.title_text;
         $('book-author').value = style.author_text;
         $('book-tagline').value = style.tagline || '';
       } else if (previousStyle?.title_text) {
         $('book-title').value = 'Brick Hammer';
-        $('book-author').value = 'Richard Billings';
+        $('book-author').value = 'Your Name';
         $('book-tagline').value = '';
       }
       previousStyle = style;

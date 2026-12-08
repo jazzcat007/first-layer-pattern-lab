@@ -137,9 +137,9 @@ const bookCase = (() => {
   styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', title: 'sans', author: 'sans', tracking: 0.16,
     frame: 'single', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
     spineOrnament: 'star', headband: 'chevrons', art: 'guide', title_text: "The Hitchhiker's Guide to Gaming",
-    author_text: 'Richard Billings', tagline: "Don't panic"};
+    author_text: 'Brick Hammer', tagline: "Don't panic"};
   const defaults = {
-    style: 'gilt', panel: 'style', title: 'Brick Hammer', author: 'Richard Billings', capitals: true, font: 'style',
+    style: 'gilt', panel: 'style', title: 'Brick Hammer', author: 'Your Name', capitals: true, font: 'style',
     stroke: 1.0, halo: 1.2, spineAuthor: 'surname', coverHeight: 7, spineHeight: 6, initial: true, belly: false, bellyText: 'Collector edition',
     cover: 'auto', spinePattern: 'moroccan', spineRepeat: 10, spineAngle: 0,
     slots: {pattern: 2, spine: 3, gilt: 4, accent: 5}, usePattern: true,

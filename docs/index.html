@@ -240,7 +240,7 @@ footer pre{white-space:pre-wrap}
         <label class="field">Text background panel<select id="book-panel"><option value="style">Style default</option><option value="cartouche">Cartouche (clipped corners)</option><option value="stepped">Stepped (Deco)</option><option value="rounded">Rounded label</option><option value="oval">Oval</option><option value="rect">Rectangle</option><option value="none">None (pattern cut away only)</option></select></label>
         <div class="pair">
           <label class="field">Title<input id="book-title" class="text-input" type="text" value="Brick Hammer" maxlength="60"></label>
-          <label class="field">Author<input id="book-author" class="text-input" type="text" value="Richard Billings" maxlength="60"></label>
+          <label class="field">Author<input id="book-author" class="text-input" type="text" value="Your Name" maxlength="60"></label>
         </div>
         <div class="pair">
           <label class="field">Lettering<select id="book-font"><option value="style">Style default</option><option value="serif">Serif</option><option value="sans">Sans</option></select></label>
@@ -8339,9 +8339,9 @@ const bookCase = (() => {
   styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', title: 'sans', author: 'sans', tracking: 0.16,
     frame: 'single', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
     spineOrnament: 'star', headband: 'chevrons', art: 'guide', title_text: "The Hitchhiker's Guide to Gaming",
-    author_text: 'Richard Billings', tagline: "Don't panic"};
+    author_text: 'Brick Hammer', tagline: "Don't panic"};
   const defaults = {
-    style: 'gilt', panel: 'style', title: 'Brick Hammer', author: 'Richard Billings', capitals: true, font: 'style',
+    style: 'gilt', panel: 'style', title: 'Brick Hammer', author: 'Your Name', capitals: true, font: 'style',
     stroke: 1.0, halo: 1.2, spineAuthor: 'surname', coverHeight: 7, spineHeight: 6, initial: true, belly: false, bellyText: 'Collector edition',
     cover: 'auto', spinePattern: 'moroccan', spineRepeat: 10, spineAngle: 0,
     slots: {pattern: 2, spine: 3, gilt: 4, accent: 5}, usePattern: true,
@@ -9691,14 +9691,14 @@ readInputs();
     function applyStyle() {
       const style = bookCase.styles[$('book-style').value];
       $('book-initial').checked = style.initial;
-      // A style with its own wording fills the text fields; other styles keep Richard's text.
+      // A style with its own wording fills the text fields; other styles keep the default text.
       if (style.title_text) {
         $('book-title').value = style.title_text;
         $('book-author').value = style.author_text;
         $('book-tagline').value = style.tagline || '';
       } else if (previousStyle?.title_text) {
         $('book-title').value = 'Brick Hammer';
-        $('book-author').value = 'Richard Billings';
+        $('book-author').value = 'Your Name';
         $('book-tagline').value = '';
       }
       previousStyle = style;
