@@ -43,7 +43,7 @@
     function options() {
       const style = $('book-style').value;
       return {
-        style, panel: $('book-panel').value, title: $('book-title').value, author: $('book-author').value, capitals: $('book-capitals').checked,
+        style, tagline: $('book-tagline').value, panel: $('book-panel').value, title: $('book-title').value, author: $('book-author').value, capitals: $('book-capitals').checked,
         font: $('book-font').value, spineAuthor: $('book-spine-author').value,
         stroke: Math.min(1.6, Math.max(0.8, $('book-stroke').valueAsNumber || 1)),
         halo: Math.min(4, Math.max(0.6, $('book-halo').valueAsNumber || 1.2)),
@@ -98,9 +98,21 @@
         select.value = String(previous && previous <= count && previous !== base ? previous : (others[k % Math.max(1, others.length)] || base));
       });
     }
+    let previousStyle = bookCase.styles.gilt;
     function applyStyle() {
       const style = bookCase.styles[$('book-style').value];
       $('book-initial').checked = style.initial;
+      // A style with its own wording fills the text fields; other styles keep Richard's text.
+      if (style.title_text) {
+        $('book-title').value = style.title_text;
+        $('book-author').value = style.author_text;
+        $('book-tagline').value = style.tagline || '';
+      } else if (previousStyle?.title_text) {
+        $('book-title').value = 'Brick Hammer';
+        $('book-author').value = 'Richard Billings';
+        $('book-tagline').value = '';
+      }
+      previousStyle = style;
     }
     function legend(groups) {
       const items = groups.map(g => {
@@ -190,7 +202,7 @@
       clearTimeout(timer);
       timer = setTimeout(render, 250);
     }
-    const watched = ['book-style', 'book-panel', 'book-title', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
+    const watched = ['book-style', 'book-panel', 'book-tagline', 'book-title', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
       'book-spine-height', 'book-stroke', 'book-halo', 'book-capitals', 'book-initial', 'book-belly', 'book-belly-text',
       'book-pattern', 'book-spine-pattern', 'book-spine-repeat', 'book-cover-repeat', 'book-bold', 'book-cover', 'book-outside', ...slotIds.map(id => 'book-slot-' + id)];
     for (const id of watched) $(id).addEventListener('input', () => {

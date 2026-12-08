@@ -60,6 +60,10 @@ const bookCase = (() => {
     }
     return pts;
   }
+  function star4(cx, cy, r, k = 0.3) {
+    const d = r * k * Math.SQRT1_2;
+    return [[cx, cy - r], [cx + d, cy - d], [cx + r, cy], [cx + d, cy + d], [cx, cy + r], [cx - d, cy + d], [cx - r, cy], [cx - d, cy - d]];
+  }
   // Solid background shapes for text, as polygons in a local frame.
   function panelPoints(shape, x0, y0, x1, y1) {
     const w = x1 - x0, h = y1 - y0;
@@ -130,6 +134,10 @@ const bookCase = (() => {
     manuscript: {name: 'Illuminated manuscript', panel: 'oval', title: 'serif', author: 'serif', tracking: 0.1, frame: 'beads', corners: 'squares',
       initial: true, initialFont: 'blackletter', rule: 'dots', spine: 'beads', spineOrnament: 'quatrefoil', headband: 'stripes'},
   };
+  styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', title: 'sans', author: 'sans', tracking: 0.16,
+    frame: 'single', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
+    spineOrnament: 'star', headband: 'chevrons', art: 'guide', title_text: "The Hitchhiker's Guide to Gaming",
+    author_text: 'Richard Billings', tagline: "Don't panic"};
   const defaults = {
     style: 'gilt', panel: 'style', title: 'Brick Hammer', author: 'Richard Billings', capitals: true, font: 'style',
     stroke: 1.0, halo: 1.2, spineAuthor: 'surname', coverHeight: 7, spineHeight: 6, initial: true, belly: false, bellyText: 'Collector edition',
@@ -281,9 +289,11 @@ const bookCase = (() => {
     const frameInset = 4.5;
     // Text always sits on a solid panel wherever a pattern is present.
     const panelShape = o.panel === 'style' ? style.panel : o.panel;
+    const solid = [];
     const panelOn = panelShape !== 'none' && (o.usePattern || style.frame === 'none');
-    const panel = (f, name, x0, y0, x1, y1) => {
-      const pts = panelPoints(panelShape, x0, y0, x1, y1);
+    const panel = (f, name, x0, y0, x1, y1, shape = panelShape) => {
+      const pts = panelPoints(shape, x0, y0, x1, y1);
+      solid.push(ringIn(f, pts));
       add(name, null, union([ringIn(f, pts)]), 0, 'mask');
       add(name, 'gilt', strokes(f, [pts], 0.8, true), 0);
     };
@@ -321,6 +331,31 @@ const bookCase = (() => {
       }
     }
 
+    if (style.frame === 'single') {
+      gilt('Cover frame', strokes(coverFrame, [roundRect(-hw + frameInset, -hh + frameInset, hw - frameInset, hh - frameInset, 4)], w, true));
+    }
+    if (style.art === 'guide') {
+      const yMid = -hh * 0.18, yTowel = -hh * 0.42;
+      // Ringed planet.
+      add('Planet', 'accent', union([ringIn(coverFrame, Array.from({length: 28}, (_, i) => [hw * 0.4 + 5 * Math.cos(i / 28 * 2 * Math.PI), yMid + 5 * Math.sin(i / 28 * 2 * Math.PI)]))]), 0.5);
+      const ring = Array.from({length: 48}, (_, i) => {
+        const a = i / 48 * 2 * Math.PI, x = 9.5 * Math.cos(a), y = 2.8 * Math.sin(a), t = -0.35;
+        return [hw * 0.4 + x * Math.cos(t) - y * Math.sin(t), yMid + x * Math.sin(t) + y * Math.cos(t)];
+      });
+      gilt('Planet ring', strokes(coverFrame, [ring], 0.9, true));
+      // Game controller icon: D-pad and two buttons.
+      const cx = -hw * 0.42;
+      add('Controller', 'accent', union([ringIn(coverFrame, rect(cx - 6, yMid - 1.8, cx + 6, yMid + 1.8)), ringIn(coverFrame, rect(cx - 1.8, yMid - 6, cx + 1.8, yMid + 6))]), 0.5);
+      gilt('Controller buttons', union([circle(coverFrame, cx + 10, yMid - 1.6, 1.7, 14), circle(coverFrame, cx + 14.5, yMid + 1.6, 1.7, 14)]));
+      // Towel: striped, with fringe.
+      const tw = hw * 0.62, th2 = 4.6;
+      add('Towel', 'accent', union([ringIn(coverFrame, rect(-tw, yTowel - th2, tw, yTowel + th2))]), 0.5);
+      const stripes = [];
+      for (const sx of [-1, 1]) for (const off of [4.0, 7.0]) stripes.push([[sx * (tw - off), yTowel - th2], [sx * (tw - off), yTowel + th2]]);
+      const fringe = [];
+      for (const sx of [-1, 1]) for (let y = yTowel - th2 + 0.9; y <= yTowel + th2 - 0.5; y += 1.8) fringe.push([[sx * tw, y], [sx * (tw + 2.6), y]]);
+      gilt('Towel stripes', strokes(coverFrame, [...stripes, ...fringe], 0.9));
+    }
     // Title block, with an optional illuminated initial spanning two lines.
     const titleFont = fontFor('title');
     const th0 = o.coverHeight;
@@ -392,10 +427,24 @@ const bookCase = (() => {
     } else if (title && style.rule === 'dots') {
       gilt('Title rule', union([-6, 0, 6].map(x => circle(coverFrame, x, ruleY, 1.1, 14))));
     }
+    const tagline = caps(o.tagline === undefined ? (style.tagline || '') : o.tagline);
+    if (tagline) {
+      const tFont = fontFor('title');
+      let tH = Math.min(7.5, Math.max(th, 5) * 1.1);
+      const room2 = availableW - 8;
+      const tWidth = measure(tagline, tFont, tH, tracking);
+      if (tWidth > room2) tH *= room2 / tWidth;
+      if (tH < minHeight) warnings.push(`Tagline is ${tH.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
+      const topEdge = (title ? (style.rule !== 'none' ? ruleY - 3.5 : titleBottom - 3.5) : titleTop) - 3.5;
+      const pillH = tH + 6, yb = topEdge - pillH;
+      const tW = measure(tagline, tFont, tH, tracking);
+      if (panelOn) panel(coverFrame, 'Tagline panel', -tW / 2 - 5, yb, tW / 2 + 5, yb + pillH, 'oval');
+      coverText.push(...textLines(tagline, tFont, tH, -tW / 2, yb + (pillH - tH) / 2, tracking));
+    }
     // Author near the foot of the cover.
     const authorFont = fontFor('author');
     if (author) {
-      let ah = Math.min(5.5, th * 0.75);
+      let ah = Math.min(5.5, Math.max(th * 0.8, 4.6));
       let aLines = [];
       for (let attempt = 0; attempt < 12; attempt++) {
         aLines = wrap(author.split(' ').filter(Boolean), line => measure(line, authorFont, ah, tracking) <= availableW);
@@ -412,6 +461,20 @@ const bookCase = (() => {
         const y = -hh + textInset + 4 + (aLines.length - 1 - i) * ah * 1.6;
         coverText.push(...textLines(line, authorFont, ah, -measure(line, authorFont, ah, tracking) / 2, y, tracking));
       });
+    }
+    if (style.art === 'guide') {
+      let seed = 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const keepOut = offset(union(solid), 1.6);
+      const stars = [];
+      for (let i = 0; i < 60 && stars.length < 26; i++) {
+        const x = (rnd() * 2 - 1) * (hw - 9), y = (rnd() * 2 - 1) * (hh - 9), r = 0.9 + rnd() * 1.1;
+        const shape = r > 1.4 ? ringIn(coverFrame, star4(x, y, r * 1.5)) : circle(coverFrame, x, y, r * 0.7, 10);
+        const clash = intersection([shape], keepOut);
+        const others = intersection([shape], offset(layers.filter(l => l.name === 'Planet' || l.name === 'Controller' || l.name === 'Towel').flatMap(l => l.rings), 1.4));
+        if (Math.abs(area(clash)) < 1e-6 && Math.abs(area(others)) < 1e-6) stars.push(shape);
+      }
+      add('Stars', 'gilt', union(stars), 0.5);
     }
     add('Cover lettering', 'gilt', strokes(coverFrame, coverText, w), o.halo, 'text');
 
@@ -493,6 +556,7 @@ const bookCase = (() => {
       const f = frame(spineAt(tCenter(comp)), neg(Up), L);
       const r = Math.min(2.4, (len - 6) / 2);
       if (style.spineOrnament === 'diamond') gilt('Spine fleurons', union([ringIn(f, diamond(0, 0, r, r * 1.6))]));
+      else if (style.spineOrnament === 'star') gilt('Spine stars', union([ringIn(f, star4(0, 0, Math.min(3.4, r * 1.5)))]));
       else if (style.spineOrnament === 'bar') gilt('Spine bars', strokes(f, [[[0, -stripHalf + 3], [0, stripHalf - 3]]], w));
       else if (style.spineOrnament === 'quatrefoil') gilt('Spine quatrefoils', union([[r * 0.6, 0], [-r * 0.6, 0], [0, r * 0.6], [0, -r * 0.6]].map(([x, y]) => circle(f, x, y, r * 0.55, 14))));
     }
