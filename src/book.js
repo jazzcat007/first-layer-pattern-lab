@@ -142,6 +142,10 @@ const bookCase = (() => {
     frame: 'arcade', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
     spineOrnament: 'plus', headband: 'stripes', art: 'arcade', title_text: 'Ready Player One',
     author_text: 'Brick Hammer', spineAuthor: 'none', tagline: 'Press start', coverHeight: 5.5};
+  styles.dungeon = {name: 'Dungeon Crawler Carl', panel: 'stepped', taglinePanel: 'cartouche', title: 'sans', author: 'sans',
+    tracking: 0.14, frame: 'brick', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'rules',
+    spineOrnament: 'diamond', headband: 'chevrons', art: 'dungeon', title_text: 'Dungeon Crawler Carl',
+    author_text: 'Brick Hammer', spineAuthor: 'none', tagline: 'Achievement', coverHeight: 6};
   const defaults = {
     style: 'gilt', panel: 'style', title: 'Brick Hammer', author: 'Your Name', capitals: true, font: 'style',
     stroke: 1.0, halo: 1.2, coverHeight: 7, spineHeight: 6, initial: true, belly: false, bellyText: 'Collector edition',
@@ -301,7 +305,7 @@ const bookCase = (() => {
       add(name, null, union([ringIn(f, pts)]), 0, 'mask');
       add(name, 'gilt', strokes(f, [pts], 0.8, true), 0);
     };
-    const textInset = style.frame === 'none' ? 6 : 8.5;
+    const textInset = style.frame === 'none' ? 6 : style.frame === 'brick' ? 9.5 : 8.5;
     const gilt = (name, rings) => add(name, 'gilt', rings, 0.8);
     if (style.frame === 'double') {
       gilt('Cover frame', strokes(coverFrame, [roundRect(-hw + frameInset, -hh + frameInset, hw - frameInset, hh - frameInset, 2.5)], w, true));
@@ -335,6 +339,25 @@ const bookCase = (() => {
       }
     }
 
+    if (style.frame === 'brick') {
+      // Stone border: solid bricks with mortar gaps cleared of pattern.
+      const a = 4.5, t = 3.0, len = 5.2, gap = 0.8;
+      const x0 = -hw + a, x1 = hw - a, y0 = -hh + a, y1 = hh - a;
+      const bricks = [];
+      const course = (from, to, fixed, horizontal, size) => {
+        const n = Math.max(1, Math.round((to - from) / (size + gap)));
+        const step = (to - from + gap) / n;
+        for (let i = 0; i < n; i++) {
+          const a0 = from + i * step, a1 = a0 + step - gap;
+          bricks.push(horizontal ? rect(a0, fixed, a1, fixed + t) : rect(fixed, a0, fixed + t, a1));
+        }
+      };
+      course(x0, x1, y1 - t, true, len); course(x0, x1, y0, true, len);
+      course(y0 + t + gap, y1 - t - gap, x0, false, 4.6); course(y0 + t + gap, y1 - t - gap, x1 - t, false, 4.6);
+      add('Cover frame', null, difference([ringIn(coverFrame, rect(x0 - 0.4, y0 - 0.4, x1 + 0.4, y1 + 0.4))],
+        [ringIn(coverFrame, rect(x0 + t + 0.4, y0 + t + 0.4, x1 - t - 0.4, y1 - t - 0.4))]), 0, 'mask');
+      gilt('Cover frame', union(bricks.map(b => ringIn(coverFrame, b))));
+    }
     if (style.frame === 'arcade') {
       gilt('Cover frame', strokes(coverFrame, [steppedRect(-hw + frameInset, -hh + frameInset, hw - frameInset, hh - frameInset, 3.2)], w, true));
       const i2 = frameInset + w + 1.3;
@@ -399,6 +422,34 @@ const bookCase = (() => {
       })), 0.5);
       bars(-1, 'Equalizer', 'accent');
       bars(1, 'Equalizer', 'gilt');
+    }
+    if (style.art === 'dungeon') {
+      const yMid = -hh * 0.16, yRow2 = -hh * 0.4;
+      const at = (cx, cy, pts) => pts.map(([x, y]) => [cx + x, cy + y]);
+      const polys = list => union(list.map(pts => ringIn(coverFrame, pts)));
+      // Torches either side: handle, cup and flame.
+      for (const [name, tx] of [['Torch', -hw * 0.46], ['Torch', hw * 0.46]]) {
+        add(name, 'accent', polys([at(tx, yMid, rect(-0.9, -6.5, 0.9, 0.5)), at(tx, yMid, [[-2.4, 0.5], [2.4, 0.5], [1.6, -1.8], [-1.6, -1.8]])]), 0.5);
+        gilt('Torch flame', polys([at(tx, yMid + 1.2, [[0, 0], [1.9, 2.2], [2.2, 4.4], [1.1, 6.2], [0, 7.6], [-1.1, 6.2], [-2.2, 4.4], [-1.9, 2.2]])]));
+      }
+      // Sitting cat silhouette with ears, tail and eyes.
+      const cat = polys([at(0, yMid - 6, [[-4, 0], [4, 0], [3.4, 3], [2.4, 6.2], [-2.4, 6.2], [-3.4, 3]]),
+        circle(coverFrame, 0, yMid + 1.8, 2.8, 16).map(({X, Y}) => [X / U, -Y / U]),
+        at(0, yMid, [[-2.8, 3.2], [-2.3, 6.2], [-0.4, 4.2]]), at(0, yMid, [[2.8, 3.2], [2.3, 6.2], [0.4, 4.2]])]);
+      const tail = strokes(coverFrame, [at(0, yMid - 6, [[4, 0.8], [6.4, 1.4], [7.6, 3.8], [6.6, 6.4]])], 1.4);
+      add('Cat', 'accent', union([...cat, ...tail]), 0.5);
+      gilt('Cat eyes', union([circle(coverFrame, -1.1, yMid + 2.2, 0.75, 10), circle(coverFrame, 1.1, yMid + 2.2, 0.75, 10)]));
+      // Crossed swords with guards.
+      const sx = -hw * 0.42;
+      add('Swords', 'accent', strokes(coverFrame, [[[sx - 5.5, yRow2 - 5.5], [sx + 5.5, yRow2 + 5.5]], [[sx - 5.5, yRow2 + 5.5], [sx + 5.5, yRow2 - 5.5]]], 1.5), 0.5);
+      gilt('Sword guards', strokes(coverFrame, [[[sx - 4.6, yRow2 - 2.6], [sx - 2.6, yRow2 - 4.6]], [[sx + 2.6, yRow2 - 4.6], [sx + 4.6, yRow2 - 2.6]]], 1.3));
+      // Loot chest with straps and lock.
+      add('Chest', 'accent', polys([rect(-8, yRow2 - 4.6, 8, yRow2 + 1.2),
+        [[-8, yRow2 + 1.2], [8, yRow2 + 1.2], [7, yRow2 + 3.6], [4.5, yRow2 + 5], [-4.5, yRow2 + 5], [-7, yRow2 + 3.6]]]), 0.5);
+      gilt('Chest straps', polys([rect(-5.6, yRow2 - 4.6, -4.4, yRow2 + 4.9), rect(4.4, yRow2 - 4.6, 5.6, yRow2 + 4.9), rect(-1.3, yRow2 - 0.6, 1.3, yRow2 + 2)]));
+      // Coin stack.
+      const cx = hw * 0.42;
+      gilt('Coins', union([circle(coverFrame, cx - 1.6, yRow2 - 1.2, 2.6, 16), circle(coverFrame, cx + 2.2, yRow2 + 1.4, 2.6, 16), circle(coverFrame, cx - 0.6, yRow2 + 3.2, 2.6, 16)]));
     }
     // Title block, with an optional illuminated initial spanning two lines.
     const titleFont = fontFor('title');
@@ -482,7 +533,7 @@ const bookCase = (() => {
       const topEdge = (title ? (style.rule !== 'none' ? ruleY - 3.5 : titleBottom - 3.5) : titleTop) - 3.5;
       const pillH = tH + 6, yb = topEdge - pillH;
       const tW = measure(tagline, tFont, tH, tracking);
-      if (panelOn) panel(coverFrame, 'Tagline panel', -tW / 2 - 5, yb, tW / 2 + 5, yb + pillH, 'oval');
+      if (panelOn) panel(coverFrame, 'Tagline panel', -tW / 2 - 5, yb, tW / 2 + 5, yb + pillH, style.taglinePanel || 'oval');
       coverText.push(...textLines(tagline, tFont, tH, -tW / 2, yb + (pillH - tH) / 2, tracking));
     }
     // Author near the foot of the cover.
@@ -510,17 +561,17 @@ const bookCase = (() => {
         coverText.push(...textLines(line, authorFont, ah, -measure(line, authorFont, ah, tracking) / 2, y, tracking));
       });
     }
-    if (style.art === 'guide' || style.art === 'arcade') {
+    if (style.art === 'guide' || style.art === 'arcade' || style.art === 'dungeon') {
       let seed = 7;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       const keepOut = offset(union(solid), 1.6);
       const stars = [];
-      for (let i = 0; i < 60 && stars.length < (style.art === 'arcade' ? 14 : 26); i++) {
+      for (let i = 0; i < 60 && stars.length < (style.art === 'guide' ? 26 : 14); i++) {
         const x = (rnd() * 2 - 1) * (hw - 9), y = (rnd() * 2 - 1) * (hh - 9), r = 0.9 + rnd() * 1.1;
         const cross = [rect(-r * 0.4, -r * 1.3, r * 0.4, r * 1.3), rect(-r * 1.3, -r * 0.4, r * 1.3, r * 0.4)].map(pts => ringIn(coverFrame, pts.map(([a, b]) => [a + x, b + y])));
-        const shape = style.art === 'arcade' ? union(cross)[0] : r > 1.4 ? ringIn(coverFrame, star4(x, y, r * 1.5)) : circle(coverFrame, x, y, r * 0.7, 10);
+        const shape = style.art === 'dungeon' ? ringIn(coverFrame, diamond(x, y, r * 1.1, r * 1.5)) : style.art === 'arcade' ? union(cross)[0] : r > 1.4 ? ringIn(coverFrame, star4(x, y, r * 1.5)) : circle(coverFrame, x, y, r * 0.7, 10);
         const clash = intersection([shape], keepOut);
-        const others = intersection([shape], offset(layers.filter(l => ['Planet', 'Controller', 'Towel', 'Heart', 'Egg', 'Joystick', 'Joystick ball', 'Cartridge', 'Equalizer'].includes(l.name)).flatMap(l => l.rings), 1.4));
+        const others = intersection([shape], offset(layers.filter(l => l.kind === 'ornament' && !/frame|panel/i.test(l.name)).flatMap(l => l.rings), 1.4));
         if (Math.abs(area(clash)) < 1e-6 && Math.abs(area(others)) < 1e-6) stars.push(shape);
       }
       add('Stars', 'gilt', union(stars), 0.5);
