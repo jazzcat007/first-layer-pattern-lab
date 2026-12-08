@@ -103,6 +103,7 @@
       const style = bookCase.styles[$('book-style').value];
       $('book-initial').checked = style.initial;
       $('book-spine-author').value = style.spineAuthor || 'surname';
+      $('book-cover-height').value = style.coverHeight || 7;
       // A style with its own wording fills the text fields; other styles keep the default text.
       if (style.title_text) {
         $('book-title').value = style.title_text;
