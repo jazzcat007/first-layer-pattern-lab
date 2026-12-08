@@ -60,6 +60,18 @@ const bookCase = (() => {
     }
     return pts;
   }
+  // Solid background shapes for text, as polygons in a local frame.
+  function panelPoints(shape, x0, y0, x1, y1) {
+    const w = x1 - x0, h = y1 - y0;
+    if (shape === 'rect') return rect(x0, y0, x1, y1);
+    if (shape === 'oval') return roundRect(x0, y0, x1, y1, Math.min(w, h) / 2, 10);
+    if (shape === 'stepped') return steppedRect(x0, y0, x1, y1, Math.min(2.4, h / 3, w / 3));
+    if (shape === 'cartouche') {
+      const c = Math.min(3.6, h / 2.5, w / 2.5);
+      return [[x0 + c, y0], [x1 - c, y0], [x1, y0 + c], [x1, y1 - c], [x1 - c, y1], [x0 + c, y1], [x0, y1 - c], [x0, y0 + c]];
+    }
+    return roundRect(x0, y0, x1, y1, Math.min(2.5, h / 2, w / 2));
+  }
   // Rectangle with stepped (Art Deco) corners.
   function steppedRect(x0, y0, x1, y1, s) {
     return [[x0 + s, y0], [x1 - s, y0], [x1 - s, y0 + s], [x1, y0 + s], [x1, y1 - s], [x1 - s, y1 - s], [x1 - s, y1],
@@ -109,17 +121,17 @@ const bookCase = (() => {
 
   // ---------- styles ----------
   const styles = {
-    gilt: {name: 'Victorian gilt', title: 'serif', author: 'serif', tracking: 0.1, frame: 'double', corners: 'diamond',
+    gilt: {name: 'Victorian gilt', panel: 'cartouche', title: 'serif', author: 'serif', tracking: 0.1, frame: 'double', corners: 'diamond',
       initial: true, initialFont: 'serif', rule: 'fleuron', spine: 'rules', spineOrnament: 'diamond', headband: 'stripes'},
-    deco: {name: 'Art Deco', title: 'sans', author: 'sans', tracking: 0.28, frame: 'stepped', corners: 'bars',
+    deco: {name: 'Art Deco', panel: 'stepped', title: 'sans', author: 'sans', tracking: 0.28, frame: 'stepped', corners: 'bars',
       initial: false, initialFont: 'sans', rule: 'bars', spine: 'double-rules', spineOrnament: 'bar', headband: 'chevrons'},
-    label: {name: 'Library cloth', title: 'sans', author: 'serif', tracking: 0.14, frame: 'none', corners: 'none',
+    label: {name: 'Library cloth', panel: 'rounded', title: 'sans', author: 'serif', tracking: 0.14, frame: 'none', corners: 'none',
       initial: false, initialFont: 'serif', rule: 'none', spine: 'label', spineOrnament: 'none', headband: 'solid'},
-    manuscript: {name: 'Illuminated manuscript', title: 'serif', author: 'serif', tracking: 0.1, frame: 'beads', corners: 'squares',
+    manuscript: {name: 'Illuminated manuscript', panel: 'oval', title: 'serif', author: 'serif', tracking: 0.1, frame: 'beads', corners: 'squares',
       initial: true, initialFont: 'blackletter', rule: 'dots', spine: 'beads', spineOrnament: 'quatrefoil', headband: 'stripes'},
   };
   const defaults = {
-    style: 'gilt', title: 'Brick Hammer', author: 'Richard Billings', capitals: true, font: 'style',
+    style: 'gilt', panel: 'style', title: 'Brick Hammer', author: 'Richard Billings', capitals: true, font: 'style',
     stroke: 1.0, halo: 1.2, spineAuthor: 'surname', coverHeight: 7, spineHeight: 6, initial: true, belly: false, bellyText: 'Collector edition',
     cover: 'auto', spinePattern: 'moroccan', spineRepeat: 10, spineAngle: 0,
     slots: {pattern: 2, spine: 3, gilt: 4, accent: 5}, usePattern: true,
@@ -267,6 +279,14 @@ const bookCase = (() => {
     // --- front cover ---
     const hw = cover.halfW, hh = cover.halfH;
     const frameInset = 4.5;
+    // Text always sits on a solid panel wherever a pattern is present.
+    const panelShape = o.panel === 'style' ? style.panel : o.panel;
+    const panelOn = panelShape !== 'none' && (o.usePattern || style.frame === 'none');
+    const panel = (f, name, x0, y0, x1, y1) => {
+      const pts = panelPoints(panelShape, x0, y0, x1, y1);
+      add(name, null, union([ringIn(f, pts)]), 0, 'mask');
+      add(name, 'gilt', strokes(f, [pts], 0.8, true), 0);
+    };
     const textInset = style.frame === 'none' ? 6 : 8.5;
     const gilt = (name, rings) => add(name, 'gilt', rings, 0.8);
     if (style.frame === 'double') {
@@ -324,8 +344,17 @@ const bookCase = (() => {
     }
     if (th < th0 - 1e-6) warnings.push(`Cover title reduced to ${th.toFixed(1)} mm to fit.`);
     if (th < minHeight) warnings.push(`Cover title is ${th.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
-    const titleTop = hh - textInset - 3;
+    const titleTop = hh - textInset - 3 - (panelOn ? 3 : 0);
+    const titleBottom = titleTop - Math.max(initialBox ? initialBox - 1.2 : 0, linesOut.length * (th + lineGap) - lineGap);
+    const ruleY = titleBottom - 5;
     const coverText = [];
+    if (title && panelOn) {
+      const widths = linesOut.map(line => measure(line, titleFont, th, tracking));
+      const indent = initialBox ? initialBox + 2.2 : 0;
+      const blockW = Math.max(0, ...widths.map((wd, i) => wd + (i < 2 ? indent : 0)));
+      const half = Math.min(blockW / 2 + 3.5, hw - textInset + 0.5);
+      panel(coverFrame, 'Title panel', -half, (style.rule !== 'none' ? ruleY - 3.5 : titleBottom - 3.5), half, titleTop + 1.2 + 3.5);
+    }
     if (title) {
       const firstBaseline = titleTop - th;
       if (initialBox) {
@@ -354,9 +383,7 @@ const bookCase = (() => {
         });
       }
     }
-    const titleBottom = titleTop - Math.max(initialBox ? initialBox - 1.2 : 0, linesOut.length * (th + lineGap) - lineGap);
     // Ornamental rule under the title.
-    const ruleY = titleBottom - 5;
     if (title && style.rule === 'fleuron') {
       gilt('Title rule', strokes(coverFrame, [[[-16, ruleY], [-4, ruleY]], [[4, ruleY], [16, ruleY]]], 0.8));
       gilt('Title rule', union([ringIn(coverFrame, diamond(0, ruleY, 2.2, 1.8))]));
@@ -376,18 +403,15 @@ const bookCase = (() => {
         ah *= 0.92;
       }
       if (ah < minHeight) warnings.push(`Cover author is ${ah.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
+      if (panelOn) {
+        const half = Math.min(Math.max(...aLines.map(line => measure(line, authorFont, ah, tracking))) / 2 + 4, hw - textInset + 0.5);
+        const bottom = -hh + textInset + 4 - 3.2;
+        panel(coverFrame, 'Author panel', -half, bottom, half, -hh + textInset + 4 + (aLines.length - 1) * ah * 1.6 + ah + 3.2);
+      }
       aLines.forEach((line, i) => {
         const y = -hh + textInset + 4 + (aLines.length - 1 - i) * ah * 1.6;
         coverText.push(...textLines(line, authorFont, ah, -measure(line, authorFont, ah, tracking) / 2, y, tracking));
       });
-    }
-    if (style.frame === 'none' && title) {
-      // Library label: a bordered panel around the title, cleared of pattern.
-      const top = titleTop + 4, bottom = titleBottom - 4;
-      const half = Math.min(hw - 5, Math.max(...linesOut.map(line => measure(line, titleFont, th, tracking)), 20) / 2 + (initialBox || 0) / 2 + 5);
-      const label = ringIn(coverFrame, roundRect(-half, bottom, half, top, 2.5));
-      add('Title label', null, union([label]), 0, 'mask');
-      gilt('Title label', strokes(coverFrame, [roundRect(-half, bottom, half, top, 2.5)], w, true));
     }
     add('Cover lettering', 'gilt', strokes(coverFrame, coverText, w), o.halo, 'text');
 
@@ -410,7 +434,7 @@ const bookCase = (() => {
     const longest = comps.reduce((best, c) => (c[1] - c[0] > best[1] - best[0] ? c : best), comps[0]);
     const spineAt = t => [spine.stripCenter[0] + Up[0] * t, spine.stripCenter[1] + Up[1] * t];
     const sFrame = frame(spineAt(tCenter(longest)), neg(Up), L); // reading top to bottom, letters face the cover
-    const room = longest[1] - longest[0] - 2 * (style.spine === 'label' ? 5 : 3.5);
+    const room = longest[1] - longest[0] - 2 * (panelOn ? 5 : 3.5);
     const across = 2 * spine.halfStrip - 6;
     const spineText = [];
     const sFont = fontFor('title'), saFont = fontFor('author');
@@ -436,13 +460,11 @@ const bookCase = (() => {
       spineText.push(...textLines(row.text, row.font, row.h, -measure(row.text, row.font, row.h, tracking) / 2, yTop - row.h, tracking));
       yTop -= row.h + gap;
     }
-    if (style.spine === 'label' && rows.length) {
+    if (panelOn && rows.length) {
       const halfLen = Math.min((longest[1] - longest[0]) / 2 - 1.5,
         Math.max(0, ...rows.map(r => measure(r.text, r.font, r.h, tracking))) / 2 + 3.5);
       const halfAcross = Math.min(spine.halfStrip - 1.5, blockH / 2 + 3);
-      const outline = roundRect(-halfLen, -halfAcross, halfLen, halfAcross, 2);
-      add('Spine label', null, union([ringIn(sFrame, outline)]), 0, 'mask');
-      gilt('Spine label', strokes(sFrame, [outline], w, true));
+      panel(sFrame, 'Spine panel', -halfLen, -halfAcross, halfLen, halfAcross);
     }
     add('Spine lettering', 'gilt', strokes(sFrame, spineText, w), o.halo, 'text');
     // Rules beside each raised band, and small ornaments in the short compartments.

@@ -247,7 +247,8 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-lab-'));
           clash.push(bookCase.area(overlap));
         }
         const fills = new Set(out.groups.map(g => g.filament));
-        outputs[style] = {groups: out.groups.length, filaments: fills.size, textArea: bookCase.area(text), clash: Math.max(0, ...clash)};
+        const panels = out.layers.filter(l => /panel$/.test(l.name)).length;
+        outputs[style] = {panels, groups: out.groups.length, filaments: fills.size, textArea: bookCase.area(text), clash: Math.max(0, ...clash)};
       }
       result.outputs = outputs;
       result.noSpine = (() => { try { bookCase.analyse([box(0, 0, 80, 118)], samples); return 'no error'; } catch (e) { return e.message; } })();
@@ -260,6 +261,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-lab-'));
     for (const [style, out] of Object.entries(bookQA.outputs)) {
       assert.ok(out.groups >= 3 && out.filaments <= 4, style + ' uses at most 4 inlay filaments');
       assert.ok(out.textArea > 100, style + ' draws lettering');
+      assert.ok(out.panels >= 3, style + ' puts title, author and spine text on solid panels');
       assert.ok(out.clash < 0.01, style + ' pattern clashes with lettering: ' + out.clash);
     }
     console.log('Book case layout checked for', Object.keys(bookQA.outputs).length, 'styles: spine detection, 4-filament limit, and clear room around lettering.');

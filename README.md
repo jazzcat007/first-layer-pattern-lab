@@ -28,7 +28,7 @@ Pick **Book case: patterns, lettering and ornaments** in the slicer project tool
 
 - **Overall pattern** on both covers, with its own pattern and repeat on the spine. A line boost widens thin artwork such as Circuit Board so it prints as solid lines.
 - **Lettering** with title and author on the cover and along the spine, reading top to bottom, in single-stroke Hershey serif and sans fonts. Strokes are at least 0.8 mm. Text that cannot fit at a printable size is flagged.
-- **Text always wins.** Every pattern, rule and ornament is cut back by a clearance around the lettering, which is adjustable.
+- **Text always wins, on a solid panel.** Wherever a pattern is present, the title, author and spine text sit on a solid background shape in the base colour (cartouche, stepped, rounded label or oval, chosen per style and overridable). Beyond the panel, every pattern, rule and ornament is also cut back by an adjustable clearance around the lettering.
 - **Four vintage styles:** Victorian gilt, Art Deco, Library cloth and Illuminated manuscript. They draw outside-cover details only: frames, corner ornaments, an illuminated initial, gilt rules beside the raised bands, headbands and tailbands, and an optional belly band.
 
 The preview shows the layout as seen from outside the case. Fonts are bundled from the Hershey-Fonts package (MIT).
