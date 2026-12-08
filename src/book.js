@@ -146,6 +146,11 @@ const bookCase = (() => {
     tracking: 0.14, frame: 'brick', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'rules',
     spineOrnament: 'diamond', headband: 'chevrons', art: 'dungeon', title_text: 'Dungeon Crawler Carl',
     author_text: 'Brick Hammer', spineAuthor: 'none', tagline: 'Achievement', coverHeight: 6};
+  styles.tarot = {name: 'Tarot', panel: 'rect', taglinePanel: 'oval', title: 'serif', author: 'serif', tracking: 0.18,
+    frame: 'tarot', corners: 'none', initial: false, initialFont: 'serif', rule: 'none', spine: 'rules',
+    spineOrnament: 'quatrefoil', headband: 'stripes', art: 'tarot', title_text: 'The Brick Hammer', author_text: '',
+    spineAuthor: 'none', tagline: 'XIX', taglineFirst: true, titleAnchor: 'lower', coverHeight: 5.5,
+    look: {cover: 'eyes', coverRepeat: 22, bold: 0.3, spine: 'endless-clouds', spineRepeat: 30, palette: ['#5b2b6b', '#1b2a4a', '#b8862b', '#a23b52']}};
   const defaults = {
     style: 'gilt', panel: 'style', title: 'Brick Hammer', author: 'Your Name', capitals: true, font: 'style',
     stroke: 1.0, halo: 1.2, coverHeight: 7, spineHeight: 6, initial: true, belly: false, bellyText: 'Collector edition',
@@ -368,6 +373,11 @@ const bookCase = (() => {
       gilt('Cover frame', union([[x0 + m, y0 + m], [x1 - m - 1.4, y0 + m], [x0 + m, y1 - m - 1.4], [x1 - m - 1.4, y1 - m - 1.4]]
         .map(([x, y]) => ringIn(coverFrame, rect(x, y, x + 1.4, y + 1.4)))));
     }
+    if (style.frame === 'tarot') {
+      gilt('Cover frame', strokes(coverFrame, [roundRect(-hw + frameInset, -hh + frameInset, hw - frameInset, hh - frameInset, 5)], w, true));
+      const i2 = frameInset + w + 1.2;
+      gilt('Cover frame', strokes(coverFrame, [roundRect(-hw + i2, -hh + i2, hw - i2, hh - i2, 3.6)], 0.8, true));
+    }
     if (style.frame === 'single') {
       gilt('Cover frame', strokes(coverFrame, [roundRect(-hw + frameInset, -hh + frameInset, hw - frameInset, hh - frameInset, 4)], w, true));
     }
@@ -526,6 +536,46 @@ const bookCase = (() => {
     const titleBottom = titleTop - titleSpan;
     const ruleY = titleBottom - 5;
     const coverText = [];
+    if (style.art === 'tarot') {
+      // A tarot card: arch with sun, moon, eye, mountains and stars, between the numeral and the nameplate.
+      const artTop = cursor - 1, artBottom = titleTop + 4.7 + 3;
+      const aw = Math.min(2 * (hw - textInset) - 8, 46), halfW = aw / 2, artH = artTop - artBottom;
+      if (artH >= 36) {
+        const y0 = artBottom, sy = artTop - halfW;
+        const arch = (d, n = 18) => {
+          const r = halfW - d, pts = [[-r, y0 + d], [r, y0 + d], [r, sy]];
+          for (let i = 1; i < n; i++) { const a = Math.PI * i / n; pts.push([r * Math.cos(a), sy + r * Math.sin(a)]); }
+          pts.push([-r, sy]);
+          return pts;
+        };
+        add('Card field', null, union([ringIn(coverFrame, arch(0))]), 0, 'mask');
+        gilt('Card frame', strokes(coverFrame, [arch(0.6)], 1.2, true));
+        gilt('Card frame', strokes(coverFrame, [arch(2.6)], 0.8, true));
+        const at = (cx, cy, pts) => pts.map(([x, y]) => [cx + x, cy + y]);
+        // Sun with rays.
+        const sunY = Math.min(sy + 8, artTop - 14);
+        add('Sun', 'accent', union([circle(coverFrame, 0, sunY, 4.6, 24)]), 0.5);
+        gilt('Sun rays', strokes(coverFrame, Array.from({length: 12}, (_, i) => {
+          const a = i / 12 * 2 * Math.PI;
+          return [[6.8 * Math.cos(a), sunY + 6.8 * Math.sin(a)], [10.2 * Math.cos(a), sunY + 10.2 * Math.sin(a)]];
+        }), 1.0));
+        // Crescent moon.
+        const moonY = Math.max(y0 + 34, sy - 3);
+        const moon = difference([circle(coverFrame, -11, moonY, 4.8, 22)], [circle(coverFrame, -9.2, moonY + 0.8, 4.2, 22)]);
+        gilt('Moon', moon);
+        // Eye.
+        const eyeY = y0 + 22;
+        gilt('Eye', strokes(coverFrame, [at(0, eyeY, [[-8, 0], [-4.5, 2.8], [0, 3.8], [4.5, 2.8], [8, 0], [4.5, -2.8], [0, -3.8], [-4.5, -2.8]])], 1.0, true));
+        add('Eye pupil', 'accent', union([circle(coverFrame, 0, eyeY, 2.1, 16)]), 0.5);
+        // Mountains.
+        add('Mountains', 'accent', union([
+          at(0, 0, [[-17, y0 + 2.8], [-9, y0 + 10], [-1, y0 + 2.8]]), at(0, 0, [[-8, y0 + 2.8], [1, y0 + 13], [10, y0 + 2.8]]),
+          at(0, 0, [[5, y0 + 2.8], [12.5, y0 + 9], [19, y0 + 2.8]])].map(pts => ringIn(coverFrame, pts))), 0.5);
+        // Stars inside the card and in the margins beside it.
+        const spots = [[13, sy + 4], [-14, sy + 9], [-15, y0 + 22], [15, y0 + 24], [0, y0 + 30], [27.5, (artTop + artBottom) / 2 + 14], [-27.5, (artTop + artBottom) / 2 - 2], [27.5, (artTop + artBottom) / 2 - 18]];
+        gilt('Tarot stars', union(spots.filter(([x]) => Math.abs(x) < hw - 12).map(([x, y]) => ringIn(coverFrame, star4(x, y, 2.4)))));
+      }
+    }
     if (title && panelOn) {
       const widths = linesOut.map(line => measure(line, titleFont, th, tracking));
       const indent = initialBox ? initialBox + 2.2 : 0;
