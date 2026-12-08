@@ -167,10 +167,9 @@ const slicerProject = (() => {
     return {vertices, faces};
   }
 
-  function insertMeshes(files, settings, pattern, layout, layers, filament) {
-    if (files['Metadata/layer_heights_profile.txt']?.length) {
-      throw Error('Automatic inlays need fixed layer heights. Use the SVG workflow or apply speeds only to this project.');
-    }
+  // Reads the printable objects. With faces, also collects each object's bed face
+  // (triangles lying on the plate) and sampled vertex heights in its footprint frame.
+  function collectTargets(files, faces = false) {
     const docs = new Map();
     function model(name) {
       if (!docs.has(name)) docs.set(name, parse(files, name));
@@ -200,6 +199,8 @@ const slicerProject = (() => {
       }
       const mb = transform(item);
       const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      const bases = new Set(), painted = [];
+      const points = [], bottom = [];
       for (const component of children(group, 'component')) {
         const partId = component.getAttribute('objectid');
         const partConfig = bodyParts.find(part => part.getAttribute('id') === partId);
@@ -207,17 +208,24 @@ const slicerProject = (() => {
         const part = byId(child(model(partPath), 'resources'), 'object', partId);
         const vertices = child(child(part, 'mesh'), 'vertices');
         if (!partConfig || !vertices || !vertices.children.length) throw Error(name + ' contains an unsupported component.');
-        const base = Number(metadata(partConfig, 'extruder') || 0) || Number(metadata(info, 'extruder') || 0) || 1;
-        if (base === filament) throw Error(name + ' already uses the chosen accent filament as a base.');
-        if (children(child(child(part, 'mesh'), 'triangles'), 'triangle').some(t => t.hasAttribute('paint_color'))) {
-          throw Error(name + ' has painted filament regions. Use the SVG workflow for painted meshes.');
-        }
+        bases.add(Number(metadata(partConfig, 'extruder') || 0) || Number(metadata(info, 'extruder') || 0) || 1);
+        const triangles = children(child(child(part, 'mesh'), 'triangles'), 'triangle');
+        if (triangles.some(t => t.hasAttribute('paint_color'))) painted.push(name);
         const mc = transform(component);
+        const world = [];
         for (const vertex of vertices.children) {
           const position = apply(mb, apply(mc, ['x','y','z'].map(axis => Number(vertex.getAttribute(axis)))));
+          if (faces) world.push(position);
           for (let axis = 0; axis < 3; axis++) {
             bounds[axis] = Math.min(bounds[axis], position[axis]);
             bounds[axis+3] = Math.max(bounds[axis+3], position[axis]);
+          }
+        }
+        if (faces) {
+          points.push(...world);
+          for (const t of triangles) {
+            const tri = ['v1','v2','v3'].map(key => world[Number(t.getAttribute(key))]);
+            if (tri.every(p => p && Math.abs(p[2]) < 0.02)) bottom.push(tri);
           }
         }
       }
@@ -228,10 +236,39 @@ const slicerProject = (() => {
       const width = Number((bounds[3] - bounds[0] + 2*padding).toFixed(4));
       const height = Number((bounds[4] - bounds[1] + 2*padding).toFixed(4));
       if (width > 504 || height > 504) throw Error(name + ' has an unsupported footprint.');
-      return { group, info, name, width, height, inverse: inverse(mb), left: bounds[0]-padding,
-        highY: bounds[4]+padding, heightZ: bounds[5]-bounds[2] };
+      const target = { group, info, name, width, height, inverse: inverse(mb), left: bounds[0]-padding,
+        highY: bounds[4]+padding, heightZ: bounds[5]-bounds[2], bases, painted };
+      if (faces) {
+        const units = 10000;
+        target.footprint = bottom.map(tri => {
+          const ring = tri.map(([x, y]) => ({X: Math.round((x - target.left) * units), Y: Math.round((target.highY - y) * units)}));
+          return ClipperLib.Clipper.Orientation(ring) ? ring : ring.reverse();
+        });
+        const stride = Math.max(1, Math.floor(points.length / 60000));
+        target.samples = points.filter((_, i) => i % stride === 0).map(([x, y, z]) => [x - target.left, y - target.highY, z]);
+      }
+      return target;
     });
+    return {docs, main, config, targets};
+  }
 
+  function bedFaces(files) {
+    return collectTargets(files, true).targets.map(({name, width, height, footprint, samples, bases, heightZ}) =>
+      ({name, width, height, footprint, samples, bases: [...bases], heightZ}));
+  }
+
+  // options.pattern mode adds the selected pattern to every object; options.book composes
+  // a multi-filament book case layout for a single object.
+  function insertMeshes(files, settings, options) {
+    if (files['Metadata/layer_heights_profile.txt']?.length) {
+      throw Error('Automatic inlays need fixed layer heights. Use the SVG workflow or apply speeds only to this project.');
+    }
+    const {pattern, layout, layers, filament, book} = options;
+    const {docs, main, config, targets} = collectTargets(files, Boolean(book));
+    for (const target of targets) {
+      if (target.painted.length) throw Error(target.name + ' has painted filament regions. Use the SVG workflow for painted meshes.');
+    }
+    if (book && targets.length !== 1) throw Error('Book case mode needs exactly one printable object: the case printed open flat.');
     const depth = Number(settings.initial_layer_print_height) + Number(settings.layer_height) * (layers - 1);
     if (!Number.isFinite(depth) || depth <= 0 || depth > 2) throw Error('The project has unsupported layer heights.');
     if (targets.some(target => depth >= target.heightZ)) throw Error('The requested inlay is thicker than one of the objects.');
@@ -240,8 +277,8 @@ const slicerProject = (() => {
     const resource = child(main, 'resources');
     const coord = value => Number(value.toFixed(7));
     let trianglesTotal = 0;
-    for (const target of targets) {
-      const rings = geometry.build(pattern, {...layout, width: target.width, height: target.height});
+    function addModifier(target, rings, extruder, label) {
+      if (target.bases.has(extruder)) throw Error(target.name + ' already uses filament ' + extruder + ' as a base. Choose another inlay filament.');
       const {vertices, faces} = createMesh(rings, target, depth, target.inverse);
       trianglesTotal += faces.length;
       if (trianglesTotal > 850000) throw Error('The plate has too much pattern geometry. Increase repeat size.');
@@ -259,18 +296,36 @@ const slicerProject = (() => {
       for (const [x,y,z] of vertices) add(verts, 'vertex', {x:coord(x), y:coord(y), z:coord(z)});
       for (const [v1,v2,v3] of faces) add(tris, 'triangle', {v1,v2,v3});
       const part = add(target.info, 'part', {id, subtype: 'modifier_part'});
-      add(part, 'metadata', {key: 'name', value: pattern.name + ' · First Layer Lab'});
-      add(part, 'metadata', {key: 'extruder', value: filament});
+      add(part, 'metadata', {key: 'name', value: label});
+      add(part, 'metadata', {key: 'extruder', value: extruder});
       add(part, 'metadata', {key: 'matrix', value: '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'});
       add(part, 'mesh_stat', {face_count: faces.length, edges_fixed: 0, degenerate_facets: 0,
         facets_removed: 0, facets_reversed: 0, backwards_edges: 0});
     }
-    const attribution = main.ownerDocument.createComment('Pattern adapted from Hero Patterns by Steve Schoger. https://heropatterns.com/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/');
-    main.insertBefore(attribution, resource);
+    let count = 0;
+    if (book) {
+      const target = targets[0];
+      const groups = book(target);
+      if (!groups.length) throw Error('The book case layout is empty. Turn on a pattern or add text.');
+      for (const groupItem of groups) {
+        addModifier(target, groupItem.rings, groupItem.filament, 'Book case · ' + groupItem.names.slice(0, 2).join(', ') + (groupItem.names.length > 2 ? ' +' + (groupItem.names.length - 2) : '') + ' · First Layer Lab');
+        count++;
+      }
+    } else {
+      for (const target of targets) {
+        const rings = geometry.build(pattern, {...layout, width: target.width, height: target.height});
+        addModifier(target, rings, filament, pattern.name + ' · First Layer Lab');
+        count++;
+      }
+    }
+    if (pattern || book) {
+      const attribution = main.ownerDocument.createComment('Pattern adapted from Hero Patterns by Steve Schoger. https://heropatterns.com/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/');
+      main.insertBefore(attribution, resource);
+    }
     const serialize = doc => fflate.strToU8(new XMLSerializer().serializeToString(doc));
     files[modelName] = serialize(main.ownerDocument);
     files[modelConfigName] = serialize(config);
-    return {count: targets.length, depth};
+    return {count, depth};
   }
 
   function setFirstLayerOrder(files, settings, first) {
@@ -332,7 +387,7 @@ const slicerProject = (() => {
         overrides.push('skirt_per_object');
       }
     }
-    if (options.mode === 'pattern' && options.arachne) {
+    if ((options.mode === 'pattern' || options.mode === 'book') && options.arachne) {
       settings.wall_generator = 'arachne';
       overrides.push('wall_generator');
     }
@@ -344,12 +399,11 @@ const slicerProject = (() => {
       differences[0] = [...processOverrides].sort().join(';');
       settings.different_settings_to_system = differences;
     }
-    const inlay = options.mode === 'pattern' ? insertMeshes(files, settings, options.pattern,
-      options.layout, options.layers, options.filament) : null;
+    const inlay = options.mode === 'pattern' || options.mode === 'book' ? insertMeshes(files, settings, options) : null;
     if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
     files[processName] = fflate.strToU8(JSON.stringify(settings, null, 2));
     return { bytes: fflate.zipSync(files, {level: 4}), inlay };
   }
 
-  return {open, build, processName, slicerName, inlayQuality};
+  return {open, build, bedFaces, processName, slicerName, inlayQuality};
 })();

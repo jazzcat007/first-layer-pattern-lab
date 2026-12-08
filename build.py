@@ -17,11 +17,13 @@ for key, source in {
     "PROJECT": "project.js",
     "PROJECT_UI": "project-ui.js",
     "GEOMETRY": "geometry.js",
+    "BOOK": "book.js",
     "APP": "app.js",
 }.items():
     page = page.replace(f"/* {key} */", (work / source).read_text())
 for key, text in {
     "CATALOG": (work / "catalog.json").read_text().replace("<", "\\u003c"),
+    "FONTS": (work / "fonts.json").read_text().replace("<", "\\u003c"),
     "ZIP_LICENSE": escape((deps / "fflate/LICENSE").read_text()),
     "EARCUT_LICENSE": escape((deps / "earcut/LICENSE").read_text()),
     "BOOST": escape((work / "vendor/boost.txt").read_text()),

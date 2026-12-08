@@ -220,6 +220,49 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-lab-'));
     console.log('Geometry checked for', geometryQA.length, 'pattern layouts and both inversions, including crop bounds and nested hole winding.');
     console.log('Largest raster differences', geometryQA.slice(0, 5));
     assert.ok(geometryQA[0].fraction < 0.003);
+    const bookQA = await page.evaluate(() => {
+      const C = ClipperLib, U = 10000;
+      const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => ({X: Math.round(x * U), Y: Math.round(-y * U)}));
+      // Open-flat case: base (17 mm tall), narrow spine strip with one band notch, lid (18.8 mm tall).
+      const footprint = [box(0, 0, 80, 118), box(80, 8, 123, 110), box(123, 0, 203, 118)];
+      const footprintWithBand = bookCase.union(footprint).concat([box(95, 40, 108, 46).reverse()]);
+      const samples = [[40, 59, 17], [160, 59, 18.8], [100, 59, 1.6]];
+      const info = bookCase.analyse(footprint, samples, 'auto');
+      const result = {spineHalf: info.spine.halfWidth, coverLow: info.coverLow, coverCenter: info.cover.center.map(Math.round)};
+      const pattern = catalog.find(p => p.id === 'circuit-board');
+      const cover = geometry.build(pattern, {width: 205, height: 120, repeat: 36, angle: 0, offsetX: 0, offsetY: 0, invert: false, bold: 0.3});
+      const outputs = {};
+      for (const style of Object.keys(bookCase.styles)) {
+        const out = bookCase.compose(info, {style, usePattern: true}, {cover, spine: 'same'});
+        const text = out.layers.filter(l => l.kind === 'text').flatMap(l => l.rings);
+        const clear = bookCase.offset(text, 0.55);
+        const clash = [];
+        for (const layer of out.layers) {
+          if (layer.kind !== 'pattern' || !layer.rings.length) continue;
+          const engine = new C.Clipper();
+          engine.AddPaths(layer.rings, C.PolyType.ptSubject, true);
+          engine.AddPaths(clear, C.PolyType.ptClip, true);
+          const overlap = new C.Paths();
+          engine.Execute(C.ClipType.ctIntersection, overlap, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
+          clash.push(bookCase.area(overlap));
+        }
+        const fills = new Set(out.groups.map(g => g.filament));
+        outputs[style] = {groups: out.groups.length, filaments: fills.size, textArea: bookCase.area(text), clash: Math.max(0, ...clash)};
+      }
+      result.outputs = outputs;
+      result.noSpine = (() => { try { bookCase.analyse([box(0, 0, 80, 118)], samples); return 'no error'; } catch (e) { return e.message; } })();
+      result.stroke = bookCase.measure('BRICK HAMMER', 'serif', 7) > 0;
+      return result;
+    });
+    assert.equal(bookQA.coverLow, false);
+    assert.ok(Math.abs(bookQA.spineHalf - 21.5) < 0.6, 'spine width ' + bookQA.spineHalf);
+    assert.match(bookQA.noSpine, /No spine found/);
+    for (const [style, out] of Object.entries(bookQA.outputs)) {
+      assert.ok(out.groups >= 3 && out.filaments <= 4, style + ' uses at most 4 inlay filaments');
+      assert.ok(out.textArea > 100, style + ' draws lettering');
+      assert.ok(out.clash < 0.01, style + ' pattern clashes with lettering: ' + out.clash);
+    }
+    console.log('Book case layout checked for', Object.keys(bookQA.outputs).length, 'styles: spine detection, 4-filament limit, and clear room around lettering.');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
 

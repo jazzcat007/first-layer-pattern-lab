@@ -22,6 +22,17 @@ When seam markers line up with the blobs, try moving the seam or enabling **Wipe
 
 For a first run, download the 60 × 60 mm swatch from the app and start with two contrasting filaments. For automatic inlays, use a single plate with fixed layer heights, one instance of each object, and the decorative face flat against the plate. Slice the exported copy and check the first layers in the slicer’s filament and speed previews before printing. The Bambu and Orca workflows were tested by local slicing.
 
+## Book case inlays
+
+Pick **Book case: patterns, lettering and ornaments** in the slicer project tool to decorate a print-in-place book case that prints open flat (cover, spine strip, back, outer faces down). Load the case as one object. The tool reads the bed face from the mesh, so nothing is hard-coded: it finds the narrow spine strip, its band notches and the front cover (the taller half, or your choice), then adds one modifier per inlay filament, up to four besides the base TPU.
+
+- **Overall pattern** on both covers, with its own pattern and repeat on the spine. A line boost widens thin artwork such as Circuit Board so it prints as solid lines.
+- **Lettering** with title and author on the cover and along the spine, reading top to bottom, in single-stroke Hershey serif and sans fonts. Strokes are at least 0.8 mm. Text that cannot fit at a printable size is flagged.
+- **Text always wins.** Every pattern, rule and ornament is cut back by a clearance around the lettering, which is adjustable.
+- **Four vintage styles:** Victorian gilt, Art Deco, Library cloth and Illuminated manuscript. They draw outside-cover details only: frames, corner ornaments, an illuminated initial, gilt rules beside the raised bands, headbands and tailbands, and an optional belly band.
+
+The preview shows the layout as seen from outside the case. Fonts are bundled from the Hershey-Fonts package (MIT).
+
 ## Build and test
 
 Use Node.js with npm and Python 3. Run these commands from the repo root.

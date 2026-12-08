@@ -1,0 +1,543 @@
+// Book case inlays: overall cover and spine patterns, inlaid lettering and vintage ornaments,
+// placed on the bed face of a print-in-place book case that prints open flat.
+const bookCase = (() => {
+  const C = ClipperLib;
+  const U = 10000;
+  const fonts = JSON.parse(document.getElementById('font-data').textContent);
+  const nonzero = C.PolyFillType.pftNonZero;
+
+  // ---------- Clipper helpers (integer target frame: X right, Y down) ----------
+  function run(type, subject, clip = []) {
+    if (!subject.length) return [];
+    const engine = new C.Clipper(C.Clipper.ioStrictlySimple);
+    engine.AddPaths(subject, C.PolyType.ptSubject, true);
+    if (clip.length) engine.AddPaths(clip, C.PolyType.ptClip, true);
+    const out = new C.Paths();
+    engine.Execute(type, out, nonzero, nonzero);
+    return out;
+  }
+  const union = paths => run(C.ClipType.ctUnion, paths);
+  const difference = (a, b) => b.length ? run(C.ClipType.ctDifference, a, b) : union(a);
+  const intersection = (a, b) => run(C.ClipType.ctIntersection, a, b);
+  function offset(paths, mm, end = C.EndType.etClosedPolygon) {
+    if (!paths.length) return [];
+    if (!mm && end === C.EndType.etClosedPolygon) return union(paths);
+    const engine = new C.ClipperOffset(2, 0.01 * U);
+    engine.AddPaths(paths, C.JoinType.jtRound, end);
+    const out = new C.Paths();
+    engine.Execute(out, mm * U);
+    return out;
+  }
+  const area = paths => paths.reduce((sum, ring) => sum + C.Clipper.Area(ring), 0) / U / U;
+
+  // ---------- local drawing frames ----------
+  // Analysis coordinates (u, v) are millimetres with v pointing up (plate top view).
+  // A frame maps local (x right, y up as seen from outside the case) to (u, v).
+  const frame = (origin, right, up) => ({origin, right, up});
+  const toUV = (f, x, y) => [f.origin[0] + x * f.right[0] + y * f.up[0], f.origin[1] + x * f.right[1] + y * f.up[1]];
+  const toInt = ([u, v]) => ({X: Math.round(u * U), Y: Math.round(-v * U)});
+  const ringIn = (f, pts) => pts.map(([x, y]) => toInt(toUV(f, x, y)));
+  const fromInt = ({X, Y}) => [X / U, -Y / U];
+
+  function strokes(f, lines, width, closed = false) {
+    const paths = lines.filter(line => line.length >= 2).map(line => ringIn(f, line));
+    const dots = lines.filter(line => line.length === 1).map(([[x, y]]) => circle(f, x, y, width / 2));
+    return union([...offset(paths, width / 2, closed ? C.EndType.etClosedLine : C.EndType.etOpenRound), ...dots]);
+  }
+  function circle(f, x, y, r, n = 20) {
+    return ringIn(f, Array.from({length: n}, (_, i) => [x + r * Math.cos(2 * Math.PI * i / n), y + r * Math.sin(2 * Math.PI * i / n)]));
+  }
+  const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const diamond = (x, y, rx, ry = rx) => [[x - rx, y], [x, y - ry], [x + rx, y], [x, y + ry]];
+  function roundRect(x0, y0, x1, y1, r, n = 6) {
+    const pts = [];
+    const corners = [[x1 - r, y0 + r, -90], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180]];
+    for (const [cx, cy, start] of corners) {
+      for (let i = 0; i <= n; i++) {
+        const a = (start + 90 * i / n) * Math.PI / 180;
+        pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+      }
+    }
+    return pts;
+  }
+  // Rectangle with stepped (Art Deco) corners.
+  function steppedRect(x0, y0, x1, y1, s) {
+    return [[x0 + s, y0], [x1 - s, y0], [x1 - s, y0 + s], [x1, y0 + s], [x1, y1 - s], [x1 - s, y1 - s], [x1 - s, y1],
+      [x0 + s, y1], [x0 + s, y1 - s], [x0, y1 - s], [x0, y0 + s], [x0 + s, y0 + s]];
+  }
+
+  // ---------- stroke font text ----------
+  function glyphs(text, font) {
+    return [...text].map(ch => font.glyphs[ch] || font.glyphs['?']);
+  }
+  function measure(text, fontKey, h, tracking = 0.08) {
+    const font = fonts[fontKey];
+    const s = h / font.cap;
+    const list = glyphs(text, font);
+    if (!list.length) return 0;
+    return list.reduce((w, [adv]) => w + adv * s, 0) + tracking * h * (list.length - 1);
+  }
+  // Polylines for one line of text, left end of the baseline at (x, y).
+  function textLines(text, fontKey, h, x, y, tracking = 0.08) {
+    const font = fonts[fontKey];
+    const s = h / font.cap;
+    const out = [];
+    let pen = x;
+    for (const [adv, glyphStrokes] of glyphs(text, font)) {
+      for (const st of glyphStrokes) {
+        const line = [];
+        for (let i = 0; i < st.length; i += 2) line.push([pen + st[i] * s, y + st[i + 1] * s]);
+        out.push(line);
+      }
+      pen += adv * s + tracking * h;
+    }
+    return out;
+  }
+  function wrap(words, fits) {
+    const lines = [];
+    let current = '';
+    for (const word of words) {
+      const next = current ? current + ' ' + word : word;
+      if (current && !fits(next, lines.length)) {
+        lines.push(current);
+        current = word;
+      } else current = next;
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  // ---------- styles ----------
+  const styles = {
+    gilt: {name: 'Victorian gilt', title: 'serif', author: 'serif', tracking: 0.1, frame: 'double', corners: 'diamond',
+      initial: true, initialFont: 'serif', rule: 'fleuron', spine: 'rules', spineOrnament: 'diamond', headband: 'stripes'},
+    deco: {name: 'Art Deco', title: 'sans', author: 'sans', tracking: 0.28, frame: 'stepped', corners: 'bars',
+      initial: false, initialFont: 'sans', rule: 'bars', spine: 'double-rules', spineOrnament: 'bar', headband: 'chevrons'},
+    label: {name: 'Library cloth', title: 'sans', author: 'serif', tracking: 0.14, frame: 'none', corners: 'none',
+      initial: false, initialFont: 'serif', rule: 'none', spine: 'label', spineOrnament: 'none', headband: 'solid'},
+    manuscript: {name: 'Illuminated manuscript', title: 'serif', author: 'serif', tracking: 0.1, frame: 'beads', corners: 'squares',
+      initial: true, initialFont: 'blackletter', rule: 'dots', spine: 'beads', spineOrnament: 'quatrefoil', headband: 'stripes'},
+  };
+  const defaults = {
+    style: 'gilt', title: 'Brick Hammer', author: 'Richard Billings', capitals: true, font: 'style',
+    stroke: 1.0, halo: 1.2, spineAuthor: 'surname', coverHeight: 7, spineHeight: 6, initial: true, belly: false, bellyText: 'Collector edition',
+    cover: 'auto', spinePattern: 'moroccan', spineRepeat: 10, spineAngle: 0,
+    slots: {pattern: 2, spine: 3, gilt: 4, accent: 5}, usePattern: true,
+  };
+
+  // ---------- bed face analysis ----------
+  // footprint: Clipper paths of the bed face in the target frame. samples: [u, v, z] mesh points.
+  function analyse(footprint, samples, coverChoice = 'auto') {
+    // Close hairline gaps between the plate-facing triangles and drop crumbs.
+    const closed = offset(offset(union(footprint), 0.05), -0.05)
+      .filter(ring => Math.abs(C.Clipper.Area(ring)) > 2 * U * U);
+    const tree = new C.PolyTree();
+    const engine = new C.Clipper(C.Clipper.ioStrictlySimple);
+    engine.AddPaths(closed, C.PolyType.ptSubject, true);
+    engine.Execute(C.ClipType.ctUnion, tree, nonzero, nonzero);
+    const shapes = C.JS.PolyTreeToExPolygons(tree);
+    const rings = shapes.flatMap(shape => [shape.outer, ...shape.holes]);
+    if (!rings.length) throw Error('The project has no face on the build plate.');
+    const pts = rings.flat().map(fromInt);
+    const minU = Math.min(...pts.map(p => p[0])), maxU = Math.max(...pts.map(p => p[0]));
+    const minV = Math.min(...pts.map(p => p[1])), maxV = Math.max(...pts.map(p => p[1]));
+    const A = maxU - minU >= maxV - minV ? [1, 0] : [0, 1];
+    const B = [-A[1], A[0]];
+    const dot = (p, d) => p[0] * d[0] + p[1] * d[1];
+    const segs = rings.map(ring => ring.map(fromInt).map(p => [dot(p, A), dot(p, B)]));
+    const a0 = Math.min(...segs.flat().map(p => p[0])), a1 = Math.max(...segs.flat().map(p => p[0]));
+    const step = 0.25;
+    const profile = [];
+    for (let a = a0 + step / 2; a < a1; a += step) {
+      let lo = Infinity, hi = -Infinity;
+      for (const ring of segs) {
+        for (let i = 0; i < ring.length; i++) {
+          const p = ring[i], q = ring[(i + 1) % ring.length];
+          if ((p[0] - a) * (q[0] - a) > 0 || p[0] === q[0]) continue;
+          const b = p[1] + (q[1] - p[1]) * (a - p[0]) / (q[0] - p[0]);
+          lo = Math.min(lo, b);
+          hi = Math.max(hi, b);
+        }
+      }
+      profile.push({a, lo, hi, ext: hi - lo});
+    }
+    const widest = Math.max(...profile.map(p => p.ext));
+    const runs = [];
+    let start = -1;
+    profile.forEach((p, i) => {
+      const narrow = p.ext < widest - 1.5;
+      if (narrow && start < 0) start = i;
+      if ((!narrow || i === profile.length - 1) && start >= 0) {
+        runs.push([start, narrow ? i : i - 1]);
+        start = -1;
+      }
+    });
+    const inner = runs.filter(([s, e]) => s > 0 && e < profile.length - 1 && profile[s].a - a0 > 20 && a1 - profile[e].a > 20);
+    if (!inner.length) {
+      throw Error('No spine found. Book case mode needs a case printed open flat: cover, narrower spine, back cover, with the outer faces down.');
+    }
+    const [rs, re] = inner.sort((x, y) => (y[1] - y[0]) - (x[1] - x[0]))[0];
+    const runMin = Math.min(...profile.slice(rs, re + 1).map(p => p.ext));
+    const plateau = profile.slice(rs, re + 1).filter(p => p.ext <= runMin + 0.15);
+    const sa0 = plateau[0].a - step / 2, sa1 = plateau[plateau.length - 1].a + step / 2;
+    const sb0 = Math.min(...plateau.map(p => p.lo)), sb1 = Math.max(...plateau.map(p => p.hi));
+    // Band notches: holes in the bed face across the spine.
+    const notches = [];
+    for (const shape of shapes) {
+      for (const hole of shape.holes) {
+        const hp = hole.map(fromInt).map(p => [dot(p, A), dot(p, B)]);
+        const ha0 = Math.min(...hp.map(p => p[0])), ha1 = Math.max(...hp.map(p => p[0]));
+        const hb0 = Math.min(...hp.map(p => p[1])), hb1 = Math.max(...hp.map(p => p[1]));
+        if ((ha0 + ha1) / 2 > sa0 && (ha0 + ha1) / 2 < sa1 && ha1 - ha0 > 0.4 * (sa1 - sa0)) notches.push({a0: ha0, a1: ha1, b0: hb0, b1: hb1});
+      }
+    }
+    const stripA0 = notches.length ? Math.min(...notches.map(n => n.a0)) : sa0;
+    const stripA1 = notches.length ? Math.max(...notches.map(n => n.a1)) : sa1;
+    // The front cover is the taller half (the lid) unless the choice says otherwise.
+    let low = -Infinity, high = -Infinity;
+    for (const [u, v, z] of samples) {
+      const a = u * A[0] + v * A[1];
+      if (a < sa0 - 1) low = Math.max(low, z);
+      else if (a > sa1 + 1) high = Math.max(high, z);
+    }
+    let coverLow = true, coverReason = 'taller half';
+    if (coverChoice === 'low' || coverChoice === 'high') {
+      coverLow = coverChoice === 'low';
+      coverReason = 'chosen';
+    } else if (Math.abs(low - high) < 0.3) {
+      coverReason = 'equal heights, generator layout';
+    } else coverLow = low > high;
+    const sign = coverLow ? -1 : 1;
+    const L = [A[0] * sign, A[1] * sign];
+    const Up = [L[1], -L[0]];
+    const point = (a, b) => [A[0] * a + B[0] * b, A[1] * a + B[1] * b];
+    const upSign = dot(Up, B); // +1 when the book's top is toward +b
+    const coverA = coverLow ? [a0, sa0] : [sa1, a1];
+    const backA = coverLow ? [sa1, a1] : [a0, sa0];
+    const bLo = Math.min(...profile.map(p => p.lo)), bHi = Math.max(...profile.map(p => p.hi));
+    const panel = ([p0, p1]) => ({center: point((p0 + p1) / 2, (bLo + bHi) / 2), halfW: (p1 - p0) / 2, halfH: (bHi - bLo) / 2});
+    const cover = panel(coverA), back = panel(backA);
+    // Spine positions measured along the book's height: t = 0 at the spine centre, + toward the top.
+    const spineMidB = (sb0 + sb1) / 2;
+    const tOf = b => (b - spineMidB) * upSign;
+    const bands = notches.map(n => [tOf(n.b0), tOf(n.b1)].sort((x, y) => x - y)).sort((x, y) => x[0] - y[0]);
+    const half = (sb1 - sb0) / 2;
+    const compartments = [];
+    let prev = -half;
+    for (const [t0, t1] of bands) {
+      compartments.push([prev, t0]);
+      prev = t1;
+    }
+    compartments.push([prev, half]);
+    const spineCenter = point((sa0 + sa1) / 2, spineMidB);
+    return {
+      A, B, L, Up, cover, back, coverLow, coverReason, shapes, footprint: shapes.flatMap(s => [s.outer, ...s.holes]),
+      spine: {center: spineCenter, a0: sa0, a1: sa1, halfWidth: (sa1 - sa0) / 2, halfStrip: (stripA1 - stripA0) / 2,
+        stripCenter: point((stripA0 + stripA1) / 2, spineMidB), halfLength: half, bands, compartments},
+      bounds: {minU, maxU, minV, maxV},
+    };
+  }
+
+  // ---------- composition ----------
+  function compose(info, options, patterns) {
+    const o = {...defaults, ...options, slots: {...defaults.slots, ...(options.slots || {})}};
+    const style = styles[o.style] || styles.gilt;
+    const warnings = [];
+    const w = Math.max(0.8, o.stroke);
+    const fontFor = role => o.font !== 'style' ? o.font : style[role];
+    const tracking = style.tracking;
+    const caps = s => (o.capitals ? s.toUpperCase() : s).replace(/\s+/g, ' ').trim();
+    const title = caps(o.title || ''), author = caps(o.author || '');
+    const layers = [];
+    const add = (name, slot, rings, halo = 0, kind = 'ornament') => {
+      if (rings.length) layers.push({name, slot, rings, halo, kind});
+    };
+    const {L, Up, cover, back, spine} = info;
+    const neg = d => [-d[0], -d[1]];
+    const coverFrame = frame(cover.center, L, Up);
+    const minHeight = 4 * w;
+    const fit = (text, font, h, width, label) => {
+      const m = measure(text, font, h, tracking);
+      let size = h;
+      if (m > width) size = h * width / m;
+      if (size < minHeight) warnings.push(`${label} is ${size.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in at a ${w.toFixed(1)} mm stroke; shorten the text or reduce the stroke.`);
+      return size;
+    };
+
+    // --- front cover ---
+    const hw = cover.halfW, hh = cover.halfH;
+    const frameInset = 4.5;
+    const textInset = style.frame === 'none' ? 6 : 8.5;
+    const gilt = (name, rings) => add(name, 'gilt', rings, 0.8);
+    if (style.frame === 'double') {
+      gilt('Cover frame', strokes(coverFrame, [roundRect(-hw + frameInset, -hh + frameInset, hw - frameInset, hh - frameInset, 2.5)], w, true));
+      const i2 = frameInset + w + 1.4;
+      gilt('Cover frame', strokes(coverFrame, [roundRect(-hw + i2, -hh + i2, hw - i2, hh - i2, 1.5)], 0.8, true));
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        gilt('Corner fleurons', union([ringIn(coverFrame, diamond(sx * (hw - i2 - 3.6), sy * (hh - i2 - 3.6), 2.0))]));
+      }
+    } else if (style.frame === 'stepped') {
+      gilt('Cover frame', strokes(coverFrame, [steppedRect(-hw + frameInset, -hh + frameInset, hw - frameInset, hh - frameInset, 5)], w, true));
+      const i2 = frameInset + w + 1.6;
+      for (const sy of [-1, 1]) {
+        const y = sy * (hh - i2);
+        gilt('Deco bars', strokes(coverFrame, [[[-hw + i2 + 6, y], [hw - i2 - 6, y]], [[-hw + i2 + 12, y - sy * 2.2], [hw - i2 - 12, y - sy * 2.2]]], 0.8));
+      }
+    } else if (style.frame === 'beads') {
+      const i1 = frameInset + 0.8;
+      const beads = [];
+      const x0 = -hw + i1, x1 = hw - i1, y0 = -hh + i1, y1 = hh - i1;
+      const pitch = 3.4;
+      const side = (ax, ay, bx, by) => {
+        const len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(len / pitch));
+        for (let i = 0; i < n; i++) beads.push(circle(coverFrame, ax + (bx - ax) * i / n, ay + (by - ay) * i / n, 0.9, 12));
+      };
+      side(x0 + 6, y0, x1 - 6, y0); side(x1, y0 + 6, x1, y1 - 6); side(x1 - 6, y1, x0 + 6, y1); side(x0, y1 - 6, x0, y0 + 6);
+      gilt('Bead border', union(beads));
+      const i2 = i1 + 2.6;
+      gilt('Cover frame', strokes(coverFrame, [rect(-hw + i2, -hh + i2, hw - i2, hh - i2)], 0.8, true));
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        add('Corner blocks', 'accent', union([ringIn(coverFrame, rect(sx * (hw - i1) - 2.6, sy * (hh - i1) - 2.6, sx * (hw - i1) + 2.6, sy * (hh - i1) + 2.6))]), 0.6);
+      }
+    }
+
+    // Title block, with an optional illuminated initial spanning two lines.
+    const titleFont = fontFor('title');
+    const th0 = o.coverHeight;
+    const availableW = 2 * (hw - textInset);
+    const useInitial = o.initial && style.initial !== undefined && title.length > 1 && /[A-Za-z]/.test(title[0]);
+    let th = th0, lineGap = 0.62 * th0, linesOut = [], initialBox = null;
+    const words = title.split(' ').filter(Boolean);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      lineGap = 0.62 * th;
+      const boxSize = 2 * th + lineGap + 2.4;
+      const indent = useInitial ? boxSize + 2.2 : 0;
+      const body = useInitial ? [words[0].slice(1), ...words.slice(1)] : words;
+      const lines = wrap(body.filter(x => x !== ''), (line, index) =>
+        measure(line, titleFont, th, tracking) <= availableW - (index < 2 ? indent : 0));
+      const tooWide = lines.some((line, i) => measure(line, titleFont, th, tracking) > availableW - (i < 2 ? indent : 0) + 1e-6);
+      const tooTall = lines.length * (th + lineGap) > hh;
+      linesOut = lines;
+      initialBox = useInitial ? boxSize : null;
+      if ((!tooWide && !tooTall) || th <= 3) break;
+      th *= 0.92;
+    }
+    if (th < th0 - 1e-6) warnings.push(`Cover title reduced to ${th.toFixed(1)} mm to fit.`);
+    if (th < minHeight) warnings.push(`Cover title is ${th.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
+    const titleTop = hh - textInset - 3;
+    const coverText = [];
+    if (title) {
+      const firstBaseline = titleTop - th;
+      if (initialBox) {
+        const indent = initialBox + 2.2;
+        const widths = linesOut.slice(0, 2).map(line => measure(line, titleFont, th, tracking));
+        const blockW = indent + Math.max(0, ...widths);
+        const left = -blockW / 2;
+        const boxTop = titleTop + 1.2, boxBottom = titleTop - initialBox + 1.2;
+        const boxRing = rect(left, boxBottom, left + initialBox, boxTop);
+        add('Illuminated initial', 'accent', union([ringIn(coverFrame, boxRing)]), 0.6);
+        gilt('Initial border', strokes(coverFrame, [rect(left + 0.9, boxBottom + 0.9, left + initialBox - 0.9, boxTop - 0.9)], 0.8, true));
+        const letter = title[0];
+        const ih = initialBox * 0.6;
+        const iFont = style.initialFont;
+        const iw = measure(letter, iFont, ih, 0);
+        coverText.push(...textLines(letter, iFont, ih, left + (initialBox - iw) / 2, boxBottom + (initialBox - ih) / 2, 0));
+        linesOut.forEach((line, i) => {
+          const y = firstBaseline - i * (th + lineGap);
+          const x = i < 2 ? left + indent : -measure(line, titleFont, th, tracking) / 2;
+          coverText.push(...textLines(line, titleFont, th, x, y, tracking));
+        });
+      } else {
+        linesOut.forEach((line, i) => {
+          const y = firstBaseline - i * (th + lineGap);
+          coverText.push(...textLines(line, titleFont, th, -measure(line, titleFont, th, tracking) / 2, y, tracking));
+        });
+      }
+    }
+    const titleBottom = titleTop - Math.max(initialBox ? initialBox - 1.2 : 0, linesOut.length * (th + lineGap) - lineGap);
+    // Ornamental rule under the title.
+    const ruleY = titleBottom - 5;
+    if (title && style.rule === 'fleuron') {
+      gilt('Title rule', strokes(coverFrame, [[[-16, ruleY], [-4, ruleY]], [[4, ruleY], [16, ruleY]]], 0.8));
+      gilt('Title rule', union([ringIn(coverFrame, diamond(0, ruleY, 2.2, 1.8))]));
+    } else if (title && style.rule === 'bars') {
+      gilt('Title rule', strokes(coverFrame, [[[-18, ruleY], [18, ruleY]], [[-10, ruleY - 2], [10, ruleY - 2]]], 0.8));
+    } else if (title && style.rule === 'dots') {
+      gilt('Title rule', union([-6, 0, 6].map(x => circle(coverFrame, x, ruleY, 1.1, 14))));
+    }
+    // Author near the foot of the cover.
+    const authorFont = fontFor('author');
+    if (author) {
+      let ah = Math.min(5.5, th * 0.75);
+      let aLines = [];
+      for (let attempt = 0; attempt < 12; attempt++) {
+        aLines = wrap(author.split(' ').filter(Boolean), line => measure(line, authorFont, ah, tracking) <= availableW);
+        if (aLines.every(line => measure(line, authorFont, ah, tracking) <= availableW + 1e-6) && aLines.length <= 2) break;
+        ah *= 0.92;
+      }
+      if (ah < minHeight) warnings.push(`Cover author is ${ah.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in.`);
+      aLines.forEach((line, i) => {
+        const y = -hh + textInset + 4 + (aLines.length - 1 - i) * ah * 1.6;
+        coverText.push(...textLines(line, authorFont, ah, -measure(line, authorFont, ah, tracking) / 2, y, tracking));
+      });
+    }
+    if (style.frame === 'none' && title) {
+      // Library label: a bordered panel around the title, cleared of pattern.
+      const top = titleTop + 4, bottom = titleBottom - 4;
+      const half = Math.min(hw - 5, Math.max(...linesOut.map(line => measure(line, titleFont, th, tracking)), 20) / 2 + (initialBox || 0) / 2 + 5);
+      const label = ringIn(coverFrame, roundRect(-half, bottom, half, top, 2.5));
+      add('Title label', null, union([label]), 0, 'mask');
+      gilt('Title label', strokes(coverFrame, [roundRect(-half, bottom, half, top, 2.5)], w, true));
+    }
+    add('Cover lettering', 'gilt', strokes(coverFrame, coverText, w), o.halo, 'text');
+
+    // Belly band across back, spine and cover, with text on the cover part.
+    if (o.belly) {
+      const y = -hh * 0.36, half = 6.5;
+      const ext = 400;
+      const band = [toUV(coverFrame, -ext, y - half), toUV(coverFrame, ext, y - half), toUV(coverFrame, ext, y + half), toUV(coverFrame, -ext, y + half)];
+      add('Belly band', 'accent', union([band.map(toInt)]), 0.6);
+      const text = caps(o.bellyText || '');
+      if (text) {
+        const bh = fit(text, fontFor('author'), 5, availableW, 'Belly band text');
+        add('Belly band lettering', 'gilt', strokes(coverFrame, textLines(text, fontFor('author'), bh, -measure(text, fontFor('author'), bh, tracking) / 2, y - bh / 2, tracking), w), o.halo, 'text');
+      }
+    }
+
+    // --- spine ---
+    const comps = spine.compartments;
+    const tCenter = ([t0, t1]) => (t0 + t1) / 2;
+    const longest = comps.reduce((best, c) => (c[1] - c[0] > best[1] - best[0] ? c : best), comps[0]);
+    const spineAt = t => [spine.stripCenter[0] + Up[0] * t, spine.stripCenter[1] + Up[1] * t];
+    const sFrame = frame(spineAt(tCenter(longest)), neg(Up), L); // reading top to bottom, letters face the cover
+    const room = longest[1] - longest[0] - 2 * (style.spine === 'label' ? 5 : 3.5);
+    const across = 2 * spine.halfStrip - 6;
+    const spineText = [];
+    const sFont = fontFor('title'), saFont = fontFor('author');
+    const spineAuthor = o.spineAuthor === 'none' ? '' : o.spineAuthor === 'full' ? author : author.split(' ').filter(Boolean).slice(-1)[0] || '';
+    let sh = o.spineHeight, ah = Math.max(minHeight, o.spineHeight * 0.72);
+    let sLines = [];
+    for (let attempt = 0; attempt < 14; attempt++) {
+      sLines = title ? wrap(title.split(' ').filter(Boolean), line => measure(line, sFont, sh, tracking) <= room) : [];
+      const gapS = Math.max(1.8, 0.4 * sh);
+      const total = sLines.length * sh + Math.max(0, sLines.length - 1) * gapS + (spineAuthor ? gapS + ah : 0);
+      const tooLong = sLines.some(line => measure(line, sFont, sh, tracking) > room + 1e-6)
+        || (spineAuthor && measure(spineAuthor, saFont, ah, tracking) > room + 1e-6);
+      if ((total <= across && !tooLong) || sh < 2.5) break;
+      sh *= 0.93; ah *= 0.93;
+    }
+    if (title && sh < minHeight) warnings.push(`Spine title is ${sh.toFixed(1)} mm tall. Letters under ${minHeight.toFixed(1)} mm may fill in; shorten the title or reduce the stroke.`);
+    else if (sh < o.spineHeight - 1e-6) warnings.push(`Spine title reduced to ${sh.toFixed(1)} mm to fit between the bands.`);
+    const gap = Math.max(1.8, 0.4 * sh);
+    const rows = [...sLines.map(text => ({text, font: sFont, h: sh})), ...(spineAuthor ? [{text: spineAuthor, font: saFont, h: ah}] : [])];
+    const blockH = rows.reduce((sum, r) => sum + r.h, 0) + gap * Math.max(0, rows.length - 1);
+    let yTop = blockH / 2;
+    for (const row of rows) {
+      spineText.push(...textLines(row.text, row.font, row.h, -measure(row.text, row.font, row.h, tracking) / 2, yTop - row.h, tracking));
+      yTop -= row.h + gap;
+    }
+    if (style.spine === 'label' && rows.length) {
+      const halfLen = Math.min((longest[1] - longest[0]) / 2 - 1.5,
+        Math.max(0, ...rows.map(r => measure(r.text, r.font, r.h, tracking))) / 2 + 3.5);
+      const halfAcross = Math.min(spine.halfStrip - 1.5, blockH / 2 + 3);
+      const outline = roundRect(-halfLen, -halfAcross, halfLen, halfAcross, 2);
+      add('Spine label', null, union([ringIn(sFrame, outline)]), 0, 'mask');
+      gilt('Spine label', strokes(sFrame, [outline], w, true));
+    }
+    add('Spine lettering', 'gilt', strokes(sFrame, spineText, w), o.halo, 'text');
+    // Rules beside each raised band, and small ornaments in the short compartments.
+    const stripHalf = spine.halfStrip - 1.2;
+    const across0 = -stripHalf, across1 = stripHalf;
+    const ruleAt = (t, width = 0.8) => strokes(frame(spineAt(t), neg(Up), L), [[[0, across0], [0, across1]]], width);
+    for (const [t0, t1] of spine.bands) {
+      const lo = t0 - 1.0 - 0.4, hi = t1 + 1.0 + 0.4;
+      if (style.spine === 'rules' || style.spine === 'double-rules') {
+        gilt('Band rules', union([...ruleAt(lo), ...ruleAt(hi)]));
+        if (style.spine === 'double-rules') gilt('Band rules', union([...ruleAt(lo - 1.6), ...ruleAt(hi + 1.6)]));
+      } else if (style.spine === 'beads') {
+        const beads = [];
+        for (const t of [lo - 0.2, hi + 0.2]) {
+          for (let x = across0 + 1; x <= across1 - 1; x += 3.2) beads.push(circle(frame(spineAt(t), neg(Up), L), 0, x, 0.85, 12));
+        }
+        gilt('Band beads', union(beads));
+      }
+    }
+    for (const comp of comps) {
+      if (comp === longest) continue;
+      const len = comp[1] - comp[0];
+      const isEnd = comp === comps[0] || comp === comps[comps.length - 1];
+      if (isEnd && comps.length > 1) continue;
+      if (len < 7.5) continue;
+      const f = frame(spineAt(tCenter(comp)), neg(Up), L);
+      const r = Math.min(2.4, (len - 6) / 2);
+      if (style.spineOrnament === 'diamond') gilt('Spine fleurons', union([ringIn(f, diamond(0, 0, r, r * 1.6))]));
+      else if (style.spineOrnament === 'bar') gilt('Spine bars', strokes(f, [[[0, -stripHalf + 3], [0, stripHalf - 3]]], w));
+      else if (style.spineOrnament === 'quatrefoil') gilt('Spine quatrefoils', union([[r * 0.6, 0], [-r * 0.6, 0], [0, r * 0.6], [0, -r * 0.6]].map(([x, y]) => circle(f, x, y, r * 0.55, 14))));
+    }
+    // Headbands and tailbands at both ends of the spine strip.
+    for (const end of [1, -1]) {
+      const edge = end * spine.halfLength;
+      let inner = edge - end * 3.2;
+      const nearest = spine.bands.length ? (end > 0 ? spine.bands[spine.bands.length - 1][1] : spine.bands[0][0]) : null;
+      if (nearest !== null) inner = end > 0 ? Math.max(inner, nearest + 0.9) : Math.min(inner, nearest - 0.9);
+      const t0 = Math.min(edge, inner), t1 = Math.max(edge, inner);
+      if (t1 - t0 < 1.2) continue;
+      const f = frame(spineAt(0), Up, L); // x along the height, y across
+      const blocks = {accent: [], gilt: []};
+      const pitch = 1.8;
+      const n = Math.floor(2 * stripHalf / pitch);
+      for (let i = 0; i < n; i++) {
+        const y0 = -n * pitch / 2 + i * pitch;
+        if (style.headband === 'solid') { blocks.accent.push(ringIn(f, rect(t0, -n * pitch / 2, t1, n * pitch / 2))); break; }
+        if (style.headband === 'chevrons') {
+          const m = (t0 + t1) / 2, k = Math.min(0.9, (t1 - t0) / 2);
+          (i % 2 ? blocks.gilt : blocks.accent).push(ringIn(f, [[t0, y0], [m - k * end, y0 + pitch / 2], [t0, y0 + pitch], [t1, y0 + pitch], [m + k * end, y0 + pitch / 2], [t1, y0]]));
+        } else (i % 2 ? blocks.gilt : blocks.accent).push(ringIn(f, rect(t0, y0, t1, y0 + pitch)));
+      }
+      add(end > 0 ? 'Headband' : 'Tailband', 'accent', union(blocks.accent), 0);
+      add(end > 0 ? 'Headband' : 'Tailband', 'gilt', union(blocks.gilt), 0);
+    }
+
+    // --- overall patterns: lowest priority ---
+    const fp = info.footprint;
+    const grown = offset(fp, 1.0);
+    const spineBand = ringIn(frame([0, 0], info.A, info.B), rect(spine.a0, -1000, spine.a1, 1000));
+    if (o.usePattern && patterns.cover) {
+      const region = patterns.spine === 'same' ? grown : difference(grown, [spineBand]);
+      const rings = intersection(patterns.cover, region);
+      layers.unshift({name: 'Cover pattern', slot: 'pattern', rings, halo: 0, kind: 'pattern'});
+    }
+    if (o.usePattern && patterns.spine && patterns.spine !== 'same') {
+      layers.splice(layers[0]?.kind === 'pattern' ? 1 : 0, 0, {name: 'Spine pattern', slot: 'spine',
+        rings: intersection(patterns.spine, intersection(grown, [spineBand])), halo: 0, kind: 'pattern'});
+    }
+
+    // --- resolve priorities: later layers win; text always wins with its clearance halo ---
+    const inset = offset(fp, -0.4);
+    const resolved = [];
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i];
+      if (layer.kind === 'mask') continue;
+      const above = layers.slice(i + 1);
+      const cut = union(above.flatMap(next => next.kind === 'mask' ? next.rings
+        : offset(next.rings, next.kind === 'text' ? Math.max(next.halo, 0.6) : next.halo)));
+      let rings = difference(layer.rings, cut);
+      if (layer.kind !== 'pattern') rings = intersection(rings, inset);
+      if (rings.length) resolved.push({...layer, rings});
+    }
+    const bySlot = new Map();
+    for (const layer of resolved) {
+      const filament = o.slots[layer.slot];
+      if (!filament) continue;
+      if (!bySlot.has(filament)) bySlot.set(filament, {filament, names: [], rings: []});
+      const group = bySlot.get(filament);
+      if (!group.names.includes(layer.name)) group.names.push(layer.name);
+      group.rings.push(...layer.rings);
+    }
+    const groups = [...bySlot.values()].map(g => ({...g, rings: union(g.rings)})).filter(g => g.rings.length);
+    return {groups: groups.filter(g => g.rings.length), layers: resolved, warnings, style: style.name,
+      textHeights: {cover: th, spine: sh, spineAuthor: spineAuthor ? ah : 0}};
+  }
+
+  return {fonts, styles, defaults, analyse, compose, measure, area, union, offset};
+})();

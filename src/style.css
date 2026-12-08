@@ -116,3 +116,14 @@ footer pre{white-space:pre-wrap}
 #project-pattern-label{font-size:12px;color:var(--muted)}
 @media(max-width:650px){.project-tool{grid-template-columns:minmax(0,1fr);gap:12px}}
 .project-setting-note{font-size:12px;color:var(--muted);margin-top:-7px}
+#project-book-controls:not([hidden]){display:grid;gap:10px}
+#project-book-controls .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+.text-input{width:100%;border:1px solid #cecec2;border-radius:6px;min-height:37px;padding:6px 8px;font-size:13px;font-weight:500;background:var(--white)}
+.book-preview{margin:0;border:1px solid var(--rule);border-radius:9px;overflow:hidden;background:#eeede6}
+.book-stage{min-height:180px;display:grid;place-items:center;padding:10px}
+.book-stage p{font-size:12px;color:var(--muted)}
+.book-stage svg{width:100%;height:auto;display:block}
+.book-preview figcaption{background:var(--white);border-top:1px solid var(--rule);padding:8px 10px;display:grid;gap:6px}
+.book-legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--muted)}
+.book-legend i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #28221d40;margin-right:5px;vertical-align:-1px}
+#book-warnings:empty{display:none}

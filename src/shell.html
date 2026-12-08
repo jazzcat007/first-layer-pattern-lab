@@ -80,7 +80,7 @@
     </div>
     <form id="project-form" class="card project-form">
       <label class="drop-project" id="project-drop"><span id="project-filename">Choose or drop an editable .3mf</span><input type="file" id="project-file" accept=".3mf"></label>
-      <label class="field">Project changes<select id="project-mode"><option value="slow">Tune an existing project</option><option value="pattern">Add selected pattern and tune first layer</option></select></label>
+      <label class="field">Project changes<select id="project-mode"><option value="slow">Tune an existing project</option><option value="pattern">Add selected pattern and tune first layer</option><option value="book">Book case: patterns, lettering and ornaments</option></select></label>
       <label class="field">First-layer setup <select id="project-profile" aria-describedby="project-profile-note"><option value="manual">Manual</option><option value="quality">Inlay Quality</option></select></label>
       <p id="project-profile-note" class="project-setting-note" hidden></p>
       <div class="pair">
@@ -101,10 +101,51 @@
       </div>
       <label class="switch-row"><span>Add a first-layer skirt</span><input id="project-skirt" type="checkbox" role="switch" aria-describedby="project-skirt-note"></label>
       <p id="project-skirt-note" class="project-setting-note">Two loops, 4 mm from the parts, one layer high. Keep the prime tower for filament changes.</p>
+      <div id="project-book-controls" hidden>
+        <p class="project-setting-note">For a print-in-place book case printed open flat with its outer faces down. The helper finds the front cover, spine and back on the plate, then adds one modifier for each inlay filament. Lettering always wins: patterns and ornaments keep a clear margin around every letter.</p>
+        <figure class="book-preview" id="book-figure"><div id="book-stage" class="book-stage"><p>Load the case project to see its bed face.</p></div>
+          <figcaption><label class="switch-row"><span>View from outside the case</span><input id="book-outside" type="checkbox" role="switch" checked></label><ul id="book-legend" class="book-legend"></ul></figcaption></figure>
+        <div id="book-warnings" class="feature" role="status" hidden></div>
+        <label class="field">Style<select id="book-style"><option value="gilt">Victorian gilt</option><option value="deco">Art Deco</option><option value="label">Library cloth</option><option value="manuscript">Illuminated manuscript</option></select></label>
+        <div class="pair">
+          <label class="field">Title<input id="book-title" class="text-input" type="text" value="Brick Hammer" maxlength="60"></label>
+          <label class="field">Author<input id="book-author" class="text-input" type="text" value="Richard Billings" maxlength="60"></label>
+        </div>
+        <div class="pair">
+          <label class="field">Lettering<select id="book-font"><option value="style">Style default</option><option value="serif">Serif</option><option value="sans">Sans</option></select></label>
+          <label class="field">Author on spine<select id="book-spine-author"><option value="surname">Surname</option><option value="full">Full name</option><option value="none">None</option></select></label>
+        </div>
+        <div class="triple">
+          <label class="field">Cover title <span class="unit"><input id="book-cover-height" type="number" min="4" max="16" step="0.5" value="7"><span>mm</span></span></label>
+          <label class="field">Spine title <span class="unit"><input id="book-spine-height" type="number" min="3" max="12" step="0.5" value="6"><span>mm</span></span></label>
+          <label class="field">Stroke <span class="unit"><input id="book-stroke" type="number" min="0.8" max="1.6" step="0.1" value="1"><span>mm</span></span></label>
+        </div>
+        <label class="field">Clearance around lettering <span class="unit"><input id="book-halo" type="number" min="0.6" max="4" step="0.1" value="1.2"><span>mm</span></span></label>
+        <label class="switch-row"><span>Capitals</span><input id="book-capitals" type="checkbox" role="switch" checked></label>
+        <label class="switch-row"><span>Illuminated initial</span><input id="book-initial" type="checkbox" role="switch" checked></label>
+        <label class="switch-row"><span>Belly band</span><input id="book-belly" type="checkbox" role="switch"></label>
+        <label class="field" id="book-belly-field" hidden>Belly band text<input id="book-belly-text" class="text-input" type="text" value="Collector edition" maxlength="40"></label>
+        <label class="switch-row"><span>Overall pattern</span><input id="book-pattern" type="checkbox" role="switch" checked></label>
+        <p id="book-pattern-label" class="project-setting-note"></p>
+        <div class="triple">
+          <label class="field">Cover repeat <span class="unit"><input id="book-cover-repeat" type="number" min="6" max="80" step="1" value="36"><span>mm</span></span></label>
+          <label class="field">Spine repeat <span class="unit"><input id="book-spine-repeat" type="number" min="6" max="60" step="1" value="20"><span>mm</span></span></label>
+          <label class="field">Line boost <span class="unit"><input id="book-bold" type="number" min="0" max="0.8" step="0.05" value="0.3"><span>mm</span></span></label>
+        </div>
+        <p class="project-setting-note">Line boost widens every pattern line on each side, so fine artwork such as Circuit Board prints as solid TPU lines.</p>
+        <label class="field">Spine pattern<select id="book-spine-pattern"><option value="same">Same as covers</option><option value="none">Plain</option></select></label>
+        <div class="pair">
+          <label class="field">Cover pattern filament<select id="book-slot-pattern" class="book-slot"></select></label>
+          <label class="field">Spine pattern filament<select id="book-slot-spine" class="book-slot"></select></label>
+          <label class="field">Lettering and gilt filament<select id="book-slot-gilt" class="book-slot"></select></label>
+          <label class="field">Accent filament<select id="book-slot-accent" class="book-slot"></select></label>
+        </div>
+        <label class="field">Front cover<select id="book-cover"><option value="auto">Automatic (taller half)</option><option value="low">Left or lower half on the plate</option><option value="high">Right or upper half on the plate</option></select></label>
+      </div>
       <div id="project-pattern-controls" hidden>
         <p id="project-pattern-label"></p>
         <div class="pair">
-          <label class="field">Inlay filament<select id="project-filament"></select></label>
+          <label class="field" id="project-filament-field">Inlay filament<select id="project-filament"></select></label>
           <label class="field">Inlay depth<select id="project-layers"><option value="1">1 layer</option><option value="2" selected>2 layers</option><option value="3">3 layers</option></select></label>
         </div>
         <label class="switch-row"><span>Use Arachne for fine details</span><input id="project-arachne" type="checkbox" role="switch" checked></label>
@@ -129,9 +170,10 @@
 </main>
 <footer>
   <div class="footer-inner"><span>FIRST LAYER LAB</span><p>Original <a href="https://heropatterns.com/">Hero Patterns</a> by Steve Schoger, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Artwork adapted for tiling, scaling and SVG export. Semi-transparent motifs are rendered solid for two-filament printing. <a href="#licenses">Library notices</a></p></div>
-  <details id="licenses"><summary>Geometry library notices</summary><p>Clipper 6.4.2 by Angus Johnson, JavaScript port by Timo, distributed under the Boost Software License 1.0. The bundled source retains its attribution and third-party notices.</p><pre><!-- BOOST --></pre><p>ZIP support uses fflate 0.8.2. Mesh triangulation uses Earcut 3.0.2.</p><pre><!-- ZIP_LICENSE --></pre><pre><!-- EARCUT_LICENSE --></pre></details>
+  <details id="licenses"><summary>Geometry library notices</summary><p>Clipper 6.4.2 by Angus Johnson, JavaScript port by Timo, distributed under the Boost Software License 1.0. The bundled source retains its attribution and third-party notices.</p><pre><!-- BOOST --></pre><p>ZIP support uses fflate 0.8.2. Mesh triangulation uses Earcut 3.0.2.</p><p>Book case lettering uses the Hershey fonts. The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards. The format of the Font data in this distribution was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821. Glyph data converted from the Hershey-Fonts package (MIT License, apshu).</p><pre><!-- ZIP_LICENSE --></pre><pre><!-- EARCUT_LICENSE --></pre></details>
 </footer>
 <script id="catalog-data" type="application/json"><!-- CATALOG --></script>
+<script id="font-data" type="application/json"><!-- FONTS --></script>
 <script>
 /* CLIPPER */
 /* ZIP */
@@ -139,6 +181,7 @@
 </script>
 <script>
 /* GEOMETRY */
+/* BOOK */
 /* PROJECT */
 /* DOWNLOAD_BRIDGE */
 /* APP */
