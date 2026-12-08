@@ -137,10 +137,10 @@ const bookCase = (() => {
   styles.guide = {name: "Hitchhiker's Guide to Gaming", panel: 'rounded', title: 'sans', author: 'sans', tracking: 0.16,
     frame: 'single', corners: 'none', initial: false, initialFont: 'sans', rule: 'none', spine: 'double-rules',
     spineOrnament: 'star', headband: 'chevrons', art: 'guide', title_text: "The Hitchhiker's Guide to Gaming",
-    author_text: 'Brick Hammer', tagline: "Don't panic"};
+    author_text: 'Brick Hammer', spineAuthor: 'none', tagline: "Don't panic"};
   const defaults = {
     style: 'gilt', panel: 'style', title: 'Brick Hammer', author: 'Your Name', capitals: true, font: 'style',
-    stroke: 1.0, halo: 1.2, spineAuthor: 'surname', coverHeight: 7, spineHeight: 6, initial: true, belly: false, bellyText: 'Collector edition',
+    stroke: 1.0, halo: 1.2, coverHeight: 7, spineHeight: 6, initial: true, belly: false, bellyText: 'Collector edition',
     cover: 'auto', spinePattern: 'moroccan', spineRepeat: 10, spineAngle: 0,
     slots: {pattern: 2, spine: 3, gilt: 4, accent: 5}, usePattern: true,
   };
@@ -501,7 +501,8 @@ const bookCase = (() => {
     const across = 2 * spine.halfStrip - 6;
     const spineText = [];
     const sFont = fontFor('title'), saFont = fontFor('author');
-    const spineAuthor = o.spineAuthor === 'none' ? '' : o.spineAuthor === 'full' ? author : author.split(' ').filter(Boolean).slice(-1)[0] || '';
+    const spineMode = o.spineAuthor || style.spineAuthor || 'surname';
+    const spineAuthor = spineMode === 'none' ? '' : spineMode === 'full' ? author : author.split(' ').filter(Boolean).slice(-1)[0] || '';
     let sh = o.spineHeight, ah = Math.max(minHeight, o.spineHeight * 0.72);
     let sLines = [];
     for (let attempt = 0; attempt < 14; attempt++) {
