@@ -87,6 +87,14 @@
         <label class="field">Initial layer <span class="unit"><input id="project-speed" type="number" min="5" max="50" step="1" value="15" required><span>mm/s</span></span></label>
         <label class="field">Initial layer infill <span class="unit"><input id="project-infill" type="number" min="5" max="80" step="1" value="20" required><span>mm/s</span></span></label>
       </div>
+      <div id="project-seam-controls" hidden>
+        <label class="field">Seam placement <select id="project-seam" aria-describedby="project-seam-note"><option value="keep">Keep project setting</option><option value="back">Back</option><option value="random">Random</option></select></label>
+        <p id="project-seam-note" class="project-setting-note">Back puts the seam on the rear side. Face the display side forward and check seam markers in Preview. Random spreads seam marks across the surface. Existing seam painting and object settings can affect placement.</p>
+      </div>
+      <div id="project-wipe-controls" hidden>
+        <label class="switch-row"><span>Wipe before outer walls</span><input id="project-wipe" type="checkbox" role="switch" aria-describedby="project-wipe-note"></label>
+        <p id="project-wipe-note" class="project-setting-note">Try this if TPU leaves blobs where outer walls begin. It resumes extrusion slightly inside the model, where a start mark is less visible. Compare a small test print first.</p>
+      </div>
       <div id="project-order-controls" hidden>
         <label class="field">First-layer filament order <select id="project-first-filament" aria-describedby="project-order-note"></select></label>
         <p id="project-order-note" class="project-setting-note">New patterns print the inlay first for finer detail. If delicate details lift, select the base filament to print it first. This may help keep small pieces down, though some fine detail may be lost. Requires one Bambu Studio plate in By layer mode.</p>

@@ -2,7 +2,7 @@
 # [tool.orcaslicer.plugin]
 # name = "First Layer Pattern Lab"
 # description = "Offline inlay patterns, first-layer speeds and skirt settings for saved OrcaSlicer projects."
-# version = "1.1.0"
+# version = "1.2.0"
 # ///
 
 import base64

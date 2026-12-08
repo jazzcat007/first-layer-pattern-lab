@@ -10,6 +10,7 @@ const slicerProject = (() => {
     initial: 15,
     infill: 20,
     skirt: true,
+    seam: 'back',
     acceleration: {
       initial_layer_acceleration: 400,
       initial_layer_travel_acceleration: 1500,
@@ -311,6 +312,14 @@ const slicerProject = (() => {
         overrides.push('reduce_crossing_wall');
       }
     }
+    if (typeof settings.seam_position === 'string' && ['back', 'random'].includes(options.seam)) {
+      settings.seam_position = options.seam;
+      overrides.push('seam_position');
+    }
+    if (options.wipeBeforeOuterWall && 'wipe_before_external_loop' in settings) {
+      settings.wipe_before_external_loop = '1';
+      overrides.push('wipe_before_external_loop');
+    }
     if (options.skirt) {
       Object.assign(settings, {skirt_loops: '2', skirt_distance: '4', skirt_height: '1'});
       overrides.push('skirt_loops', 'skirt_distance', 'skirt_height');
@@ -327,7 +336,7 @@ const slicerProject = (() => {
       settings.wall_generator = 'arachne';
       overrides.push('wall_generator');
     }
-    if (slicer !== 'Bambu Studio' || options.quality) {
+    if (slicer !== 'Bambu Studio' || options.quality || overrides.includes('seam_position')) {
       // These slicers use the process override list when reloading the embedded preset.
       const differences = settings.different_settings_to_system ?? Array(settings.filament_type.length + 2).fill('');
       const processOverrides = new Set((differences[0] || '').split(';').filter(Boolean));

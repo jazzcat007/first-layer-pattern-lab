@@ -205,6 +205,14 @@ footer pre{white-space:pre-wrap}
         <label class="field">Initial layer <span class="unit"><input id="project-speed" type="number" min="5" max="50" step="1" value="15" required><span>mm/s</span></span></label>
         <label class="field">Initial layer infill <span class="unit"><input id="project-infill" type="number" min="5" max="80" step="1" value="20" required><span>mm/s</span></span></label>
       </div>
+      <div id="project-seam-controls" hidden>
+        <label class="field">Seam placement <select id="project-seam" aria-describedby="project-seam-note"><option value="keep">Keep project setting</option><option value="back">Back</option><option value="random">Random</option></select></label>
+        <p id="project-seam-note" class="project-setting-note">Back puts the seam on the rear side. Face the display side forward and check seam markers in Preview. Random spreads seam marks across the surface. Existing seam painting and object settings can affect placement.</p>
+      </div>
+      <div id="project-wipe-controls" hidden>
+        <label class="switch-row"><span>Wipe before outer walls</span><input id="project-wipe" type="checkbox" role="switch" aria-describedby="project-wipe-note"></label>
+        <p id="project-wipe-note" class="project-setting-note">Try this if TPU leaves blobs where outer walls begin. It resumes extrusion slightly inside the model, where a start mark is less visible. Compare a small test print first.</p>
+      </div>
       <div id="project-order-controls" hidden>
         <label class="field">First-layer filament order <select id="project-first-filament" aria-describedby="project-order-note"></select></label>
         <p id="project-order-note" class="project-setting-note">New patterns print the inlay first for finer detail. If delicate details lift, select the base filament to print it first. This may help keep small pieces down, though some fine detail may be lost. Requires one Bambu Studio plate in By layer mode.</p>
@@ -8135,6 +8143,7 @@ const slicerProject = (() => {
     initial: 15,
     infill: 20,
     skirt: true,
+    seam: 'back',
     acceleration: {
       initial_layer_acceleration: 400,
       initial_layer_travel_acceleration: 1500,
@@ -8436,6 +8445,14 @@ const slicerProject = (() => {
         overrides.push('reduce_crossing_wall');
       }
     }
+    if (typeof settings.seam_position === 'string' && ['back', 'random'].includes(options.seam)) {
+      settings.seam_position = options.seam;
+      overrides.push('seam_position');
+    }
+    if (options.wipeBeforeOuterWall && 'wipe_before_external_loop' in settings) {
+      settings.wipe_before_external_loop = '1';
+      overrides.push('wipe_before_external_loop');
+    }
     if (options.skirt) {
       Object.assign(settings, {skirt_loops: '2', skirt_distance: '4', skirt_height: '1'});
       overrides.push('skirt_loops', 'skirt_distance', 'skirt_height');
@@ -8452,7 +8469,7 @@ const slicerProject = (() => {
       settings.wall_generator = 'arachne';
       overrides.push('wall_generator');
     }
-    if (slicer !== 'Bambu Studio' || options.quality) {
+    if (slicer !== 'Bambu Studio' || options.quality || overrides.includes('seam_position')) {
       // These slicers use the process override list when reloading the embedded preset.
       const differences = settings.different_settings_to_system ?? Array(settings.filament_type.length + 2).fill('');
       const processOverrides = new Set((differences[0] || '').split(';').filter(Boolean));
@@ -8828,6 +8845,8 @@ readInputs();
   const speed = $('project-speed');
   const infillSpeed = $('project-infill');
   const skirtToggle = $('project-skirt');
+  const seam = $('project-seam');
+  const wipe = $('project-wipe');
   let manual;
   const quality = slicerProject.inlayQuality;
   const filament = $('project-filament');
@@ -8847,6 +8866,8 @@ readInputs();
     const applying = mode.value === 'pattern';
     $('project-pattern-controls').hidden = !applying;
     $('project-order-controls').hidden = !files || slicer !== 'Bambu Studio' || filament.options.length < 2;
+    $('project-seam-controls').hidden = !files || typeof process?.seam_position !== 'string';
+    $('project-wipe-controls').hidden = !files || !process || !('wipe_before_external_loop' in process);
     profileNote.hidden = profile.value !== 'quality';
     if (!profileNote.hidden) {
       const motion = [];
@@ -8855,7 +8876,7 @@ readInputs();
       const details = motion.length ? [motion.join(' and ') + ' acceleration on layer 1'] : [];
       if (!files || 'reduce_crossing_wall' in process) details.push('Avoid crossing walls');
       profileNote.textContent = details.length
-        ? details.join('. ') + '. You can adjust the speeds and skirt below.'
+        ? details.join('. ') + '. You can adjust the speeds, seam and skirt below.'
         : 'Use the speeds and skirt below for this project.';
     }
     button.disabled = working || !files || (applying && !filament.options.length);
@@ -8872,6 +8893,7 @@ readInputs();
 
   async function load(file) {
     files = undefined;
+    wipe.checked = false;
     const request = ++loadRequest;
     if (!file) return sync();
     $('project-filename').textContent = file.name;
@@ -8914,13 +8936,14 @@ readInputs();
   });
   profile.addEventListener('change', () => {
     if (profile.value === 'quality') {
-      manual = {initial: speed.value, infill: infillSpeed.value, skirt: skirtToggle.checked};
+      manual = {initial: speed.value, infill: infillSpeed.value, skirt: skirtToggle.checked, seam: seam.value};
     }
     const setup = profile.value === 'quality' ? quality : manual;
     if (setup) {
       speed.value = setup.initial;
       infillSpeed.value = setup.infill;
       skirtToggle.checked = setup.skirt;
+      seam.value = setup.seam;
     }
     sync();
   });
@@ -8946,7 +8969,8 @@ readInputs();
     const options = {mode: projectMode, quality: profile.value === 'quality', pattern, layout, layers: Number($('project-layers').value),
       filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order),
       skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
-      initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber};
+      initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber,
+      seam: seam.value, wipeBeforeOuterWall: wipe.checked};
     const source = files, originalName = fileName, sourceSlicer = slicer;
     const request = loadRequest;
     working = true;
@@ -8960,9 +8984,10 @@ readInputs();
       const setupSuffix = options.quality ? '-inlay-quality' : patternSuffix ? '' : '-slow-first-layer';
       const suffix = patternSuffix + setupSuffix;
       const skirt = options.skirt ? '-skirt' : '';
+      const seamSuffix = $('project-seam-controls').hidden || options.seam === 'keep' ? '' : '-seam-' + options.seam;
       const orderSuffix = options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
       await download(result.bytes, 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml',
-        originalName.replace(/\.3mf$/i, '') + suffix + skirt + orderSuffix + '.3mf');
+        originalName.replace(/\.3mf$/i, '') + suffix + skirt + seamSuffix + orderSuffix + '.3mf');
       if (request !== loadRequest) return;
       const summary = options.quality ? 'Inlay Quality applied. ' : '';
       status.textContent = summary + (result.inlay

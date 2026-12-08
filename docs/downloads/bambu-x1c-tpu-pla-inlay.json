@@ -37,6 +37,7 @@
     "skirt_distance": "4",
     "skirt_per_object": "0",
     "enable_prime_tower": "1",
+    "seam_position": "back",
     "reduce_crossing_wall": "1",
     "compatible_printers": [
         "Bambu Lab X1 Carbon 0.4 nozzle"

@@ -9,6 +9,8 @@
   const speed = $('project-speed');
   const infillSpeed = $('project-infill');
   const skirtToggle = $('project-skirt');
+  const seam = $('project-seam');
+  const wipe = $('project-wipe');
   let manual;
   const quality = slicerProject.inlayQuality;
   const filament = $('project-filament');
@@ -28,6 +30,8 @@
     const applying = mode.value === 'pattern';
     $('project-pattern-controls').hidden = !applying;
     $('project-order-controls').hidden = !files || slicer !== 'Bambu Studio' || filament.options.length < 2;
+    $('project-seam-controls').hidden = !files || typeof process?.seam_position !== 'string';
+    $('project-wipe-controls').hidden = !files || !process || !('wipe_before_external_loop' in process);
     profileNote.hidden = profile.value !== 'quality';
     if (!profileNote.hidden) {
       const motion = [];
@@ -36,7 +40,7 @@
       const details = motion.length ? [motion.join(' and ') + ' acceleration on layer 1'] : [];
       if (!files || 'reduce_crossing_wall' in process) details.push('Avoid crossing walls');
       profileNote.textContent = details.length
-        ? details.join('. ') + '. You can adjust the speeds and skirt below.'
+        ? details.join('. ') + '. You can adjust the speeds, seam and skirt below.'
         : 'Use the speeds and skirt below for this project.';
     }
     button.disabled = working || !files || (applying && !filament.options.length);
@@ -53,6 +57,7 @@
 
   async function load(file) {
     files = undefined;
+    wipe.checked = false;
     const request = ++loadRequest;
     if (!file) return sync();
     $('project-filename').textContent = file.name;
@@ -95,13 +100,14 @@
   });
   profile.addEventListener('change', () => {
     if (profile.value === 'quality') {
-      manual = {initial: speed.value, infill: infillSpeed.value, skirt: skirtToggle.checked};
+      manual = {initial: speed.value, infill: infillSpeed.value, skirt: skirtToggle.checked, seam: seam.value};
     }
     const setup = profile.value === 'quality' ? quality : manual;
     if (setup) {
       speed.value = setup.initial;
       infillSpeed.value = setup.infill;
       skirtToggle.checked = setup.skirt;
+      seam.value = setup.seam;
     }
     sync();
   });
@@ -127,7 +133,8 @@
     const options = {mode: projectMode, quality: profile.value === 'quality', pattern, layout, layers: Number($('project-layers').value),
       filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order),
       skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
-      initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber};
+      initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber,
+      seam: seam.value, wipeBeforeOuterWall: wipe.checked};
     const source = files, originalName = fileName, sourceSlicer = slicer;
     const request = loadRequest;
     working = true;
@@ -141,9 +148,10 @@
       const setupSuffix = options.quality ? '-inlay-quality' : patternSuffix ? '' : '-slow-first-layer';
       const suffix = patternSuffix + setupSuffix;
       const skirt = options.skirt ? '-skirt' : '';
+      const seamSuffix = $('project-seam-controls').hidden || options.seam === 'keep' ? '' : '-seam-' + options.seam;
       const orderSuffix = options.firstFilament ? '-filament-' + options.firstFilament + '-first' : '';
       await download(result.bytes, 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml',
-        originalName.replace(/\.3mf$/i, '') + suffix + skirt + orderSuffix + '.3mf');
+        originalName.replace(/\.3mf$/i, '') + suffix + skirt + seamSuffix + orderSuffix + '.3mf');
       if (request !== loadRequest) return;
       const summary = options.quality ? 'Inlay Quality applied. ' : '';
       status.textContent = summary + (result.inlay

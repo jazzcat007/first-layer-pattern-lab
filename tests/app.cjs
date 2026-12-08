@@ -1,6 +1,7 @@
 const {chromium} = require('playwright-core');
 const assert = require('node:assert/strict');
 const {pathToFileURL} = require('node:url');
+const {zipSync, unzipSync, strFromU8, strToU8} = require('fflate');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -105,6 +106,55 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-lab-'));
     assert.deepEqual(errors, []);
     assert.deepEqual(remote, []);
     console.log('Offline Chromium controls, 87 visuals, responsive layout, SVG download, complexity check, and watertight STL passed.');
+    await page.setViewportSize({width:1440,height:1050});
+    const processPath = 'Metadata/project_settings.config';
+    const modelConfigPath = 'Metadata/model_settings.config';
+    const modelPath = '3D/3dmodel.model';
+    const modelConfig = '<config><plate><metadata key="first_layer_print_sequence" value="2 1"/></plate></config>';
+    const profilePicker = page.locator('#project-profile');
+    const seamPicker = page.getByLabel('Seam placement');
+    const wipeSwitch = page.getByRole('switch',{name:'Wipe before outer walls'});
+    async function exportProject() {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'), page.locator('#project-export').click()
+      ]);
+      const downloadPath = path.join(temp, download.suggestedFilename());
+      await download.saveAs(downloadPath);
+      await page.locator('#project-status').getByText(/Slice the new project/).waitFor();
+      const files = unzipSync(fs.readFileSync(downloadPath));
+      assert.equal(strFromU8(files[modelConfigPath]), modelConfig);
+      return JSON.parse(strFromU8(files[processPath]));
+    }
+    for (const slicer of ['Bambu Studio', 'OrcaSlicer', 'Creality Print']) {
+      const settings = {filament_type:['PLA','TPU'], initial_layer_speed:'25', initial_layer_infill_speed:'30',
+        seam_position:'aligned', different_settings_to_system:['reduce_crossing_wall', '', '', '']};
+      const supportsWipe = slicer !== 'Bambu Studio';
+      if (supportsWipe) settings.wipe_before_external_loop = '0';
+      const archive = zipSync({
+        [modelPath]:strToU8('<model><metadata name="Application">' + slicer + '</metadata></model>'),
+        [modelConfigPath]:strToU8(modelConfig),
+        [processPath]:strToU8(JSON.stringify(settings))
+      });
+      await page.locator('#project-file').setInputFiles({name:'sample.3mf',
+        mimeType:'application/octet-stream', buffer:Buffer.from(archive)});
+      await page.getByText(slicer + ' project loaded.',{exact:false}).waitFor();
+      assert.equal(await seamPicker.inputValue(), 'keep');
+      assert.equal(await wipeSwitch.isVisible(), supportsWipe);
+      assert.equal((await exportProject()).seam_position,'aligned');
+      await profilePicker.selectOption('quality');
+      assert.equal(await seamPicker.inputValue(), 'back');
+      if (supportsWipe) await wipeSwitch.check();
+      const back = await exportProject();
+      assert.equal(back.seam_position,'back');
+      assert.equal(back.wipe_before_external_loop, supportsWipe ? '1' : undefined);
+      assert.ok(back.different_settings_to_system[0].split(';').includes('seam_position'));
+      if (supportsWipe) assert.ok(back.different_settings_to_system[0].split(';').includes('wipe_before_external_loop'));
+      await seamPicker.selectOption('random');
+      assert.equal((await exportProject()).seam_position,'random');
+      await profilePicker.selectOption('manual');
+      assert.equal(await seamPicker.inputValue(), 'keep');
+    }
+    console.log('Back, Random and Keep seam modes verified for all three slicer project formats.');
     const geometryQA = await page.evaluate(() => {
       const results = [];
       for (const pattern of catalog) {

@@ -16,6 +16,10 @@ The HTML runs offline when downloaded. Project files are processed in the browse
 
 Choose **Inlay Quality** for starting speeds of 15 mm/s for first-layer walls and 20 mm/s for infill, plus an optional two-loop skirt. The setup applies wall avoidance and first-layer acceleration limits where the project exposes those settings.
 
+**Inlay Quality** also defaults to **Back** seam placement in Bambu Studio, OrcaSlicer and Creality Print. Orient the least visible side toward the rear and confirm the seam in the slicer preview. **Random** spreads the marks and can make TPU start/stop dots visible around the part. **Keep project setting** is useful when a project already has a seam you want to preserve. Seam painting and per-object settings still apply.
+
+When seam markers line up with the blobs, try moving the seam or enabling **Wipe before outer walls** where available. When blobs appear at inner turns away from seam markers, calibrate pressure advance and flow for the TPU spool and nozzle before changing the material preset. The app preserves existing material calibration. Base-first still works as an optional Bambu workflow. A slightly translucent base may reveal some of the inlay even when edge definition changes.
+
 For a first run, download the 60 × 60 mm swatch from the app and start with two contrasting filaments. For automatic inlays, use a single plate with fixed layer heights, one instance of each object, and the decorative face flat against the plate. Slice the exported copy and check the first layers in the slicer’s filament and speed previews before printing. The Bambu and Orca workflows were tested by local slicing.
 
 ## Build and test
