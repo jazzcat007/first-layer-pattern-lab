@@ -44,7 +44,7 @@
     function options() {
       const style = $('book-style').value;
       return {
-        style, tagline: $('book-tagline').value, panel: $('book-panel').value, title: $('book-title').value, spineTitle: $('book-spine-title').value, author: $('book-author').value, capitals: $('book-capitals').checked,
+        style, tagline: $('book-tagline').value, panel: $('book-panel').value, title: $('book-title').value, spineTitle: $('book-spine-title').value, bendMargin: $('book-bend').valueAsNumber || 0, author: $('book-author').value, capitals: $('book-capitals').checked,
         font: $('book-font').value, spineAuthor: $('book-spine-author').value,
         stroke: Math.min(1.6, Math.max(0.8, $('book-stroke').valueAsNumber || 1)),
         halo: Math.min(4, Math.max(0.6, $('book-halo').valueAsNumber || 1.2)),
@@ -220,7 +220,7 @@
       clearTimeout(timer);
       timer = setTimeout(render, 250);
     }
-    const watched = ['book-style', 'book-panel', 'book-tagline', 'book-cover-pattern', 'book-palette', 'book-title', 'book-spine-title', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
+    const watched = ['book-style', 'book-panel', 'book-tagline', 'book-cover-pattern', 'book-palette', 'book-title', 'book-spine-title', 'book-bend', 'book-author', 'book-font', 'book-spine-author', 'book-cover-height',
       'book-spine-height', 'book-stroke', 'book-halo', 'book-capitals', 'book-initial', 'book-belly', 'book-belly-text',
       'book-pattern', 'book-spine-pattern', 'book-spine-repeat', 'book-cover-repeat', 'book-bold', 'book-cover', 'book-outside', ...slotIds.map(id => 'book-slot-' + id)];
     for (const id of watched) $(id).addEventListener('input', () => {

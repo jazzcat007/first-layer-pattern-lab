@@ -206,14 +206,28 @@ const bookCase = (() => {
       }
     });
     const inner = runs.filter(([s, e]) => s > 0 && e < profile.length - 1 && profile[s].a - a0 > 20 && a1 - profile[e].a > 20);
-    if (!inner.length) {
-      throw Error('No spine found. Book case mode needs a case printed open flat: cover, narrower spine, back cover, with the outer faces down.');
+    let sa0, sa1, sb0, sb1;
+    if (inner.length) {
+      const [rs, re] = inner.sort((x, y) => (y[1] - y[0]) - (x[1] - x[0]))[0];
+      const runMin = Math.min(...profile.slice(rs, re + 1).map(p => p.ext));
+      const plateau = profile.slice(rs, re + 1).filter(p => p.ext <= runMin + 0.15);
+      sa0 = plateau[0].a - step / 2; sa1 = plateau[plateau.length - 1].a + step / 2;
+      sb0 = Math.min(...plateau.map(p => p.lo)); sb1 = Math.max(...plateau.map(p => p.hi));
+    } else {
+      // Square-ended spines are not narrower than the covers. Find them from the band notches:
+      // several holes of the same width across the bed face.
+      const holes = [];
+      for (const shape of shapes) for (const hole of shape.holes) {
+        const hp = hole.map(fromInt).map(p => [dot(p, A), dot(p, B)]);
+        const h0 = Math.min(...hp.map(p => p[0])), h1 = Math.max(...hp.map(p => p[0]));
+        if (h1 - h0 > 15 && h0 - a0 > 20 && a1 - h1 > 20) holes.push({a0: h0, a1: h1});
+      }
+      const groups = holes.filter(h => holes.filter(o => Math.abs(o.a0 - h.a0) < 0.5 && Math.abs(o.a1 - h.a1) < 0.5).length >= 2);
+      if (!groups.length) throw Error('No spine found. Book case mode needs a case printed open flat: cover, spine, back cover, with the outer faces down.');
+      sa0 = groups[0].a0; sa1 = groups[0].a1;
+      const inside = profile.filter(p => p.a > sa0 + 1 && p.a < sa1 - 1);
+      sb0 = Math.min(...inside.map(p => p.lo)); sb1 = Math.max(...inside.map(p => p.hi));
     }
-    const [rs, re] = inner.sort((x, y) => (y[1] - y[0]) - (x[1] - x[0]))[0];
-    const runMin = Math.min(...profile.slice(rs, re + 1).map(p => p.ext));
-    const plateau = profile.slice(rs, re + 1).filter(p => p.ext <= runMin + 0.15);
-    const sa0 = plateau[0].a - step / 2, sa1 = plateau[plateau.length - 1].a + step / 2;
-    const sb0 = Math.min(...plateau.map(p => p.lo)), sb1 = Math.max(...plateau.map(p => p.hi));
     // Band notches: holes in the bed face across the spine.
     const notches = [];
     for (const shape of shapes) {
@@ -286,7 +300,10 @@ const bookCase = (() => {
     const add = (name, slot, rings, halo = 0, kind = 'ornament') => {
       if (rings.length) layers.push({name, slot, rings, halo, kind});
     };
-    const {L, Up, cover, back, spine} = info;
+    // Bend margin: strips at each long edge of the spine that stay plain base filament (they flex).
+    const bend = Math.max(0, Number(o.bendMargin) || 0);
+    const {L, Up, cover, back} = info;
+    const spine = {...info.spine, halfStrip: info.spine.halfStrip - bend};
     const neg = d => [-d[0], -d[1]];
     const coverFrame = frame(cover.center, L, Up);
     const minHeight = 4 * w;
@@ -770,14 +787,17 @@ const bookCase = (() => {
     const fp = info.footprint;
     const grown = offset(fp, 1.0);
     const spineBand = ringIn(frame([0, 0], info.A, info.B), rect(spine.a0, -1000, spine.a1, 1000));
+    const spineWindow = ringIn(frame([0, 0], info.A, info.B), rect(spine.a0 + bend, -1000, spine.a1 - bend, 1000));
+    const bendZones = bend > 0 ? [ringIn(frame([0, 0], info.A, info.B), rect(spine.a0, -1000, spine.a0 + bend, 1000)),
+      ringIn(frame([0, 0], info.A, info.B), rect(spine.a1 - bend, -1000, spine.a1, 1000))] : [];
     if (o.usePattern && patterns.cover) {
-      const region = patterns.spine === 'same' ? grown : difference(grown, [spineBand]);
+      const region = patterns.spine === 'same' ? (bend > 0 ? difference(grown, bendZones) : grown) : difference(grown, [spineBand]);
       const rings = intersection(patterns.cover, region);
       layers.unshift({name: 'Cover pattern', slot: 'pattern', rings, halo: 0, kind: 'pattern'});
     }
     if (o.usePattern && patterns.spine && patterns.spine !== 'same') {
       layers.splice(layers[0]?.kind === 'pattern' ? 1 : 0, 0, {name: 'Spine pattern', slot: 'spine',
-        rings: intersection(patterns.spine, intersection(grown, [spineBand])), halo: 0, kind: 'pattern'});
+        rings: intersection(patterns.spine, intersection(grown, [spineWindow])), halo: 0, kind: 'pattern'});
     }
 
     // --- resolve priorities: later layers win; text always wins with its clearance halo ---
