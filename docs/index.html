@@ -230,7 +230,7 @@ footer pre{white-space:pre-wrap}
           <label class="field">Clear filament <select id="project-clear-filament"></select></label>
           <label class="field">Clear layers <select id="project-clear-layers"><option value="1">1 layer</option><option value="2" selected>2 layers</option><option value="3">3 layers</option></select></label>
         </div>
-        <p id="project-clear-note" class="project-setting-note">Prints clear filament over the whole outer face first, then the inlay colours above it, then the main filament, so the design is seen through the clear layers. The clear filament needs its own slot (or choose the base filament if it is already clear). Off by default.</p>
+        <p id="project-clear-note" class="project-setting-note">Prints clear filament over the whole outer face first, then the inlay colours above it (switching Clearcoat on sets the inlay to 1 layer, since it bonds well to the clear and flexes more), then the main filament, so the design is seen through the clear layers. The clear filament needs its own slot (or choose the base filament if it is already clear). Off by default.</p>
       </div>
       <div id="project-pass-controls" hidden>
         <label class="field">Print order <select id="project-pass-order" aria-describedby="project-pass-note"><option value="passes" selected>Colour, base, colour (default)</option><option value="first">Inlay first, then the rest</option></select></label>
@@ -10149,7 +10149,11 @@ readInputs();
     $('project-pass-controls').hidden = !passMode;
     const passes = passMode && $('project-pass-order').value === 'passes';
     $('project-order-controls').hidden = !files || slicer !== 'Bambu Studio' || filament.options.length < 2 || passes;
-    if (passMode) $('project-pass-note').textContent = passes
+    const single = $('project-clear').checked && !$('project-clear-controls').hidden && $('project-layers').value === '1';
+    if (passMode && single) $('project-pass-note').textContent = passes
+      ? 'With one inlay layer the colours print first, then the base around them, so each colour still gets its own pass before the base. Clear layers print alone before it.'
+      : 'Uses the first-layer filament order below, and Bambu Studio orders the other layers.';
+    else if (passMode) $('project-pass-note').textContent = passes
       ? 'Layer 1 prints the inlay colours first, then the base. Layer 2 prints the base again, then the inlay colours, so the colours get a second pass into walls the base has already built. Needs one Bambu Studio plate in By layer mode; adds about one base pass per inlay layer and no extra filament loads.'
       : 'Uses the first-layer filament order below, and Bambu Studio orders the other layers.';
     $('project-seam-controls').hidden = !files || typeof process?.seam_position !== 'string';
@@ -10239,7 +10243,12 @@ readInputs();
     sync();
   });
   $('project-pass-order').addEventListener('change', sync);
-  $('project-clear').addEventListener('change', sync);
+  // Clearcoat pairs with a single inlay layer (it bonds well to the clear layers and flexes more); without it the default stays 2.
+  $('project-clear').addEventListener('change', () => {
+    $('project-layers').value = $('project-clear').checked ? '1' : '2';
+    sync();
+  });
+  $('project-layers').addEventListener('change', sync);
   fileInput.addEventListener('change', () => load(fileInput.files[0]));
   drop.addEventListener('dragover', event => {event.preventDefault(); drop.classList.add('dragging');});
   drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));

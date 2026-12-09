@@ -256,7 +256,11 @@
     $('project-pass-controls').hidden = !passMode;
     const passes = passMode && $('project-pass-order').value === 'passes';
     $('project-order-controls').hidden = !files || slicer !== 'Bambu Studio' || filament.options.length < 2 || passes;
-    if (passMode) $('project-pass-note').textContent = passes
+    const single = $('project-clear').checked && !$('project-clear-controls').hidden && $('project-layers').value === '1';
+    if (passMode && single) $('project-pass-note').textContent = passes
+      ? 'With one inlay layer the colours print first, then the base around them, so each colour still gets its own pass before the base. Clear layers print alone before it.'
+      : 'Uses the first-layer filament order below, and Bambu Studio orders the other layers.';
+    else if (passMode) $('project-pass-note').textContent = passes
       ? 'Layer 1 prints the inlay colours first, then the base. Layer 2 prints the base again, then the inlay colours, so the colours get a second pass into walls the base has already built. Needs one Bambu Studio plate in By layer mode; adds about one base pass per inlay layer and no extra filament loads.'
       : 'Uses the first-layer filament order below, and Bambu Studio orders the other layers.';
     $('project-seam-controls').hidden = !files || typeof process?.seam_position !== 'string';
@@ -346,7 +350,12 @@
     sync();
   });
   $('project-pass-order').addEventListener('change', sync);
-  $('project-clear').addEventListener('change', sync);
+  // Clearcoat pairs with a single inlay layer (it bonds well to the clear layers and flexes more); without it the default stays 2.
+  $('project-clear').addEventListener('change', () => {
+    $('project-layers').value = $('project-clear').checked ? '1' : '2';
+    sync();
+  });
+  $('project-layers').addEventListener('change', sync);
   fileInput.addEventListener('change', () => load(fileInput.files[0]));
   drop.addEventListener('dragover', event => {event.preventDefault(); drop.classList.add('dragging');});
   drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
