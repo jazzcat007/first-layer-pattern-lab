@@ -8477,8 +8477,14 @@ const bookCase = (() => {
     const Up = [L[1], -L[0]];
     const point = (a, b) => [A[0] * a + B[0] * b, A[1] * a + B[1] * b];
     const upSign = dot(Up, B); // +1 when the book's top is toward +b
-    const coverA = coverLow ? [a0, sa0] : [sa1, a1];
-    const backA = coverLow ? [sa1, a1] : [a0, sa0];
+    // Strap tabs and other narrow extensions are not part of the cover face: size the panels from the full-height columns.
+    const bodyCols = profile.filter(p => p.ext > 0.5 * widest);
+    const bodyMin = Math.min(...bodyCols.map(p => p.a)) - step / 2, bodyMax = Math.max(...bodyCols.map(p => p.a)) + step / 2;
+    const tabs = [];
+    if (bodyMin - a0 > 1) tabs.push([a0, bodyMin]);
+    if (a1 - bodyMax > 1) tabs.push([bodyMax, a1]);
+    const coverA = coverLow ? [Math.max(a0, bodyMin), sa0] : [sa1, Math.min(a1, bodyMax)];
+    const backA = coverLow ? [sa1, Math.min(a1, bodyMax)] : [Math.max(a0, bodyMin), sa0];
     const bLo = Math.min(...profile.map(p => p.lo)), bHi = Math.max(...profile.map(p => p.hi));
     const panel = ([p0, p1]) => ({center: point((p0 + p1) / 2, (bLo + bHi) / 2), halfW: (p1 - p0) / 2, halfH: (bHi - bLo) / 2});
     const cover = panel(coverA), back = panel(backA);
@@ -8499,7 +8505,7 @@ const bookCase = (() => {
       A, B, L, Up, cover, back, coverLow, coverReason, shapes, footprint: shapes.flatMap(s => [s.outer, ...s.holes]),
       spine: {center: spineCenter, a0: sa0, a1: sa1, halfWidth: (sa1 - sa0) / 2, halfStrip: (stripA1 - stripA0) / 2,
         stripCenter: point((stripA0 + stripA1) / 2, spineMidB), halfLength: half, bands, compartments},
-      bounds: {minU, maxU, minV, maxV},
+      bounds: {minU, maxU, minV, maxV}, tabs,
     };
   }
 
@@ -9006,10 +9012,12 @@ const bookCase = (() => {
     const grown = offset(fp, 1.0);
     const spineBand = ringIn(frame([0, 0], info.A, info.B), rect(spine.a0, -1000, spine.a1, 1000));
     const spineWindow = ringIn(frame([0, 0], info.A, info.B), rect(spine.a0 + bend, -1000, spine.a1 - bend, 1000));
+    const tabZones = (info.tabs || []).map(([t0, t1]) => ringIn(frame([0, 0], info.A, info.B), rect(t0 - 0.2, -1000, t1 + 0.2, 1000)));
     const bendZones = bend > 0 ? [ringIn(frame([0, 0], info.A, info.B), rect(spine.a0, -1000, spine.a0 + bend, 1000)),
       ringIn(frame([0, 0], info.A, info.B), rect(spine.a1 - bend, -1000, spine.a1, 1000))] : [];
     if (o.usePattern && patterns.cover) {
-      const region = patterns.spine === 'same' ? (bend > 0 ? difference(grown, bendZones) : grown) : difference(grown, [spineBand]);
+      const region0 = patterns.spine === 'same' ? (bend > 0 ? difference(grown, bendZones) : grown) : difference(grown, [spineBand]);
+      const region = tabZones.length ? difference(region0, tabZones) : region0;
       const rings = intersection(patterns.cover, region);
       layers.unshift({name: 'Cover pattern', slot: 'pattern', rings, halo: 0, kind: 'pattern'});
     }
