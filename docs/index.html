@@ -235,10 +235,11 @@ footer pre{white-space:pre-wrap}
       <div id="project-ext-controls" hidden>
         <label class="switch-row"><span>One external spool for the case</span><input id="project-ext" type="checkbox" role="switch" aria-describedby="project-ext-note"></label>
         <div id="project-ext-fields" hidden>
-          <label class="field">External spool filament <select id="project-ext-slot"></select></label>
+          <label class="field">Main TPU filament <select id="project-ext-slot"></select></label>
+          <label class="field">Body (pages) filament <select id="project-ext-pages"></select></label>
           <label class="field">Switch to the body filament at <span class="unit"><input id="project-ext-z" type="number" min="0.4" max="6" step="0.2" value="1.6"><span>mm</span></span></label>
         </div>
-        <p id="project-ext-note" class="project-setting-note">For a single AMS. Every case part prints from one external-spool slot, with the inlay colours in the AMS. The project pauses after the clear layer (swap to base TPU) and again at the chosen height (swap to the body filament). Parts that are another material below that height print in the spool's filament, and the reverse above it. The AMS and external spool may not mix on every printer, so check yours.</p>
+        <p id="project-ext-note" class="project-setting-note">For a single AMS. The case prints from the main TPU slot up to the chosen height, then the body filament takes over for everything above it (parts that are a different material below that height print in the main TPU). Clear, main and body are three separate filaments for the external spool. The project pauses before the main TPU starts and before the body starts so you can swap the spool. The AMS and external spool may not mix on every printer, so check yours.</p>
       </div>
       <div id="project-pass-controls" hidden>
         <label class="field">Print order <select id="project-pass-order" aria-describedby="project-pass-note"><option value="passes" selected>Colour, base, colour (default)</option><option value="first">Inlay first, then the rest</option></select></label>
@@ -9415,6 +9416,20 @@ const slicerProject = (() => {
         count++;
       }
     }
+    if (options.ext && options.ext.pages) {
+      // Body filament: everything from the switch height up prints in it, so the layers below stay one material.
+      const pages = options.ext.pages;
+      for (const target of targets) {
+        if (target.bases.has(pages) || inlayFilaments.includes(pages) || options.clear?.filament === pages) throw Error('Choose a body filament slot that nothing else uses.');
+        const z0 = Number(options.ext.bodyZ);
+        if (z0 >= target.heightZ) throw Error('The body filament height is above the case.');
+        const w = Math.round(target.width * 10000), h = Math.round(target.height * 10000);
+        let ring = [{X: 0, Y: 0}, {X: w, Y: 0}, {X: w, Y: h}, {X: 0, Y: h}];
+        if (!ClipperLib.Clipper.Orientation(ring)) ring = ring.reverse();
+        addModifier(target, [ring], pages, 'Body filament from ' + z0 + ' mm · First Layer Lab', z0, target.heightZ - z0 + 0.01);
+        count++;
+      }
+    }
     if (options.clear && inlayFilaments.includes(options.clear.filament)) throw Error('Choose a clear filament that is not an inlay filament.');
     if (pattern || book) {
       const attribution = main.ownerDocument.createComment('Pattern adapted from Hero Patterns by Steve Schoger. https://heropatterns.com/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/');
@@ -10230,7 +10245,9 @@ readInputs();
     $('project-clear-filament').replaceChildren(...Array.from(filament.options, option => option.cloneNode(true)));
     $('project-clear-filament').value = String(filament.options.length || 1);
     $('project-ext-slot').replaceChildren(...Array.from(filament.options, option => option.cloneNode(true)));
-    $('project-ext-slot').value = String(filament.options.length || 1);
+    $('project-ext-pages').replaceChildren(...Array.from(filament.options, option => option.cloneNode(true)));
+    $('project-ext-slot').value = String(Math.max(1, (filament.options.length || 1) - 1));
+    $('project-ext-pages').value = String(filament.options.length || 1);
   }
 
   async function load(file) {
@@ -10298,7 +10315,7 @@ readInputs();
     if ($('project-ext').checked) {
       // The external spool carries the clear layer too, so Clearcoat uses the same slot.
       $('project-clear').checked = true;
-      $('project-clear-filament').value = $('project-ext-slot').value;
+      $('project-clear-filament').value = String(Math.max(1, Number($('project-ext-slot').value) - 1));
       $('project-layers').value = '1';
     }
     sync();
@@ -10328,7 +10345,7 @@ readInputs();
     const order = $('project-order-controls').hidden ? '0' : firstFilament.value;
     const inlayFilament = projectMode === 'book' ? book.slots().pattern : Number(filament.value);
     const options = {mode: projectMode, quality: profile.value === 'quality', pattern, layout, layers: Number($('project-layers').value),
-      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), ext: !$('project-ext-controls').hidden && $('project-ext').checked ? {slot: Number($('project-ext-slot').value), bodyZ: $('project-ext-z').valueAsNumber || 1.6} : undefined, clear: !$('project-clear-controls').hidden && $('project-clear').checked ? {filament: Number($('project-clear-filament').value), layers: Number($('project-clear-layers').value)} : undefined, passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
+      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), ext: !$('project-ext-controls').hidden && $('project-ext').checked ? {slot: Number($('project-ext-slot').value), pages: Number($('project-ext-pages').value), bodyZ: $('project-ext-z').valueAsNumber || 1.6} : undefined, clear: !$('project-clear-controls').hidden && $('project-clear').checked ? {filament: Number($('project-clear-filament').value), layers: Number($('project-clear-layers').value)} : undefined, passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
       skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
       initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber,
       seam: seam.value, wipeBeforeOuterWall: wipe.checked,

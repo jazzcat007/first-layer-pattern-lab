@@ -106,10 +106,11 @@
       <div id="project-ext-controls" hidden>
         <label class="switch-row"><span>One external spool for the case</span><input id="project-ext" type="checkbox" role="switch" aria-describedby="project-ext-note"></label>
         <div id="project-ext-fields" hidden>
-          <label class="field">External spool filament <select id="project-ext-slot"></select></label>
+          <label class="field">Main TPU filament <select id="project-ext-slot"></select></label>
+          <label class="field">Body (pages) filament <select id="project-ext-pages"></select></label>
           <label class="field">Switch to the body filament at <span class="unit"><input id="project-ext-z" type="number" min="0.4" max="6" step="0.2" value="1.6"><span>mm</span></span></label>
         </div>
-        <p id="project-ext-note" class="project-setting-note">For a single AMS. Every case part prints from one external-spool slot, with the inlay colours in the AMS. The project pauses after the clear layer (swap to base TPU) and again at the chosen height (swap to the body filament). Parts that are another material below that height print in the spool's filament, and the reverse above it. The AMS and external spool may not mix on every printer, so check yours.</p>
+        <p id="project-ext-note" class="project-setting-note">For a single AMS. The case prints from the main TPU slot up to the chosen height, then the body filament takes over for everything above it (parts that are a different material below that height print in the main TPU). Clear, main and body are three separate filaments for the external spool. The project pauses before the main TPU starts and before the body starts so you can swap the spool. The AMS and external spool may not mix on every printer, so check yours.</p>
       </div>
       <div id="project-pass-controls" hidden>
         <label class="field">Print order <select id="project-pass-order" aria-describedby="project-pass-note"><option value="passes" selected>Colour, base, colour (default)</option><option value="first">Inlay first, then the rest</option></select></label>

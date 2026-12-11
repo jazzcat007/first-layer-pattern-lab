@@ -341,6 +341,20 @@ const slicerProject = (() => {
         count++;
       }
     }
+    if (options.ext && options.ext.pages) {
+      // Body filament: everything from the switch height up prints in it, so the layers below stay one material.
+      const pages = options.ext.pages;
+      for (const target of targets) {
+        if (target.bases.has(pages) || inlayFilaments.includes(pages) || options.clear?.filament === pages) throw Error('Choose a body filament slot that nothing else uses.');
+        const z0 = Number(options.ext.bodyZ);
+        if (z0 >= target.heightZ) throw Error('The body filament height is above the case.');
+        const w = Math.round(target.width * 10000), h = Math.round(target.height * 10000);
+        let ring = [{X: 0, Y: 0}, {X: w, Y: 0}, {X: w, Y: h}, {X: 0, Y: h}];
+        if (!ClipperLib.Clipper.Orientation(ring)) ring = ring.reverse();
+        addModifier(target, [ring], pages, 'Body filament from ' + z0 + ' mm · First Layer Lab', z0, target.heightZ - z0 + 0.01);
+        count++;
+      }
+    }
     if (options.clear && inlayFilaments.includes(options.clear.filament)) throw Error('Choose a clear filament that is not an inlay filament.');
     if (pattern || book) {
       const attribution = main.ownerDocument.createComment('Pattern adapted from Hero Patterns by Steve Schoger. https://heropatterns.com/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/');
