@@ -252,6 +252,8 @@
     $('project-book-controls').hidden = mode.value !== 'book';
     $('project-clear-controls').hidden = !files || mode.value !== 'book';
     $('project-clear-fields').hidden = $('project-clear-controls').hidden || !$('project-clear').checked;
+    $('project-ext-controls').hidden = !files || mode.value !== 'book' || slicer !== 'Bambu Studio';
+    $('project-ext-fields').hidden = $('project-ext-controls').hidden || !$('project-ext').checked;
     const passMode = Boolean(files) && slicer === 'Bambu Studio' && (mode.value === 'pattern' || mode.value === 'book');
     $('project-pass-controls').hidden = !passMode;
     const passes = passMode && $('project-pass-order').value === 'passes';
@@ -288,6 +290,8 @@
     firstFilament.value = addingPattern ? 'inlay' : '0';
     $('project-clear-filament').replaceChildren(...Array.from(filament.options, option => option.cloneNode(true)));
     $('project-clear-filament').value = String(filament.options.length || 1);
+    $('project-ext-slot').replaceChildren(...Array.from(filament.options, option => option.cloneNode(true)));
+    $('project-ext-slot').value = String(filament.options.length || 1);
   }
 
   async function load(file) {
@@ -351,6 +355,15 @@
   });
   $('project-pass-order').addEventListener('change', sync);
   // Clearcoat pairs with a single inlay layer (it bonds well to the clear layers and flexes more); without it the default stays 2.
+  $('project-ext').addEventListener('change', () => {
+    if ($('project-ext').checked) {
+      // The external spool carries the clear layer too, so Clearcoat uses the same slot.
+      $('project-clear').checked = true;
+      $('project-clear-filament').value = $('project-ext-slot').value;
+      $('project-layers').value = '1';
+    }
+    sync();
+  });
   $('project-clear').addEventListener('change', () => {
     $('project-layers').value = $('project-clear').checked ? '1' : '2';
     sync();
@@ -376,7 +389,7 @@
     const order = $('project-order-controls').hidden ? '0' : firstFilament.value;
     const inlayFilament = projectMode === 'book' ? book.slots().pattern : Number(filament.value);
     const options = {mode: projectMode, quality: profile.value === 'quality', pattern, layout, layers: Number($('project-layers').value),
-      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), clear: !$('project-clear-controls').hidden && $('project-clear').checked ? {filament: Number($('project-clear-filament').value), layers: Number($('project-clear-layers').value)} : undefined, passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
+      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), ext: !$('project-ext-controls').hidden && $('project-ext').checked ? {slot: Number($('project-ext-slot').value), bodyZ: $('project-ext-z').valueAsNumber || 1.6} : undefined, clear: !$('project-clear-controls').hidden && $('project-clear').checked ? {filament: Number($('project-clear-filament').value), layers: Number($('project-clear-layers').value)} : undefined, passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
       skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
       initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber,
       seam: seam.value, wipeBeforeOuterWall: wipe.checked,

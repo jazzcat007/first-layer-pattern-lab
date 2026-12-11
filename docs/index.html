@@ -232,6 +232,14 @@ footer pre{white-space:pre-wrap}
         </div>
         <p id="project-clear-note" class="project-setting-note">Prints clear filament over the whole outer face first, then the inlay colours above it (switching Clearcoat on sets the inlay to 1 layer, since it bonds well to the clear and flexes more), then the main filament, so the design is seen through the clear layers. The clear filament needs its own slot (or choose the base filament if it is already clear). Off by default.</p>
       </div>
+      <div id="project-ext-controls" hidden>
+        <label class="switch-row"><span>One external spool for the case</span><input id="project-ext" type="checkbox" role="switch" aria-describedby="project-ext-note"></label>
+        <div id="project-ext-fields" hidden>
+          <label class="field">External spool filament <select id="project-ext-slot"></select></label>
+          <label class="field">Switch to the body filament at <span class="unit"><input id="project-ext-z" type="number" min="0.4" max="6" step="0.2" value="1.6"><span>mm</span></span></label>
+        </div>
+        <p id="project-ext-note" class="project-setting-note">For a single AMS. Every case part prints from one external-spool slot, with the inlay colours in the AMS. The project pauses after the clear layer (swap to base TPU) and again at the chosen height (swap to the body filament). Parts that are another material below that height print in the spool's filament, and the reverse above it. The AMS and external spool may not mix on every printer, so check yours.</p>
+      </div>
       <div id="project-pass-controls" hidden>
         <label class="field">Print order <select id="project-pass-order" aria-describedby="project-pass-note"><option value="passes" selected>Colour, base, colour (default)</option><option value="first">Inlay first, then the rest</option></select></label>
         <p id="project-pass-note" class="project-setting-note"></p>
@@ -9484,6 +9492,27 @@ const slicerProject = (() => {
     return sequence;
   }
 
+  // Single-AMS plan: one external spool slot carries clear TPU, then base TPU, then the body filament.
+  // Every case part prints from that slot; pauses tell the person when to swap the spool.
+  function useExternalSpool(files, slot) {
+    const config = parse(files, modelConfigName);
+    for (const object of children(config.documentElement, 'object')) {
+      for (const node of [object, ...children(object, 'part')]) {
+        const entry = children(node, 'metadata').find(item => item.getAttribute('key') === 'extruder');
+        if (entry) entry.setAttribute('value', String(slot));
+      }
+    }
+    files[modelConfigName] = fflate.strToU8(new XMLSerializer().serializeToString(config));
+  }
+
+  function addPauses(files, pauses) {
+    const attr = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const rows = pauses.map(({z, text}) => `  <layer top_z="${z.toFixed(4)}" type="1" extruder="1" color="" extra="${attr(text)}" gcode="M400 U1"/>`).join('\n');
+    files['Metadata/custom_gcode_per_layer.xml'] = fflate.strToU8(
+      '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n<plate>\n<plate_info id="1"/>\n' + rows +
+      '\n<mode value="MultiAsSingle"/>\n</plate>\n</custom_gcodes_per_layer>\n');
+  }
+
   function build(source, options) {
     const files = {...source};
     const slicer = slicerName(source);
@@ -9534,7 +9563,16 @@ const slicerProject = (() => {
       differences[0] = [...processOverrides].sort().join(';');
       settings.different_settings_to_system = differences;
     }
+    if (options.ext && slicer === 'Bambu Studio') useExternalSpool(files, options.ext.slot);
     const inlay = options.mode === 'pattern' || options.mode === 'book' ? insertMeshes(files, settings, options) : null;
+    if (options.ext && slicer === 'Bambu Studio' && inlay) {
+      const first = Number(settings.initial_layer_print_height), step = Number(settings.layer_height);
+      const clearLayers = inlay.clearLayers || 1;
+      addPauses(files, [
+        {z: first + step * clearLayers, text: 'Swap the external spool: clear TPU out, base TPU in, then resume.'},
+        {z: Number(options.ext.bodyZ) + step, text: 'Swap the external spool: base TPU out, PLA in, then resume.'},
+      ]);
+    }
     let passes = null;
     if (inlay && slicer === 'Bambu Studio' && (options.passOrder === 'passes' || inlay.clearLayers)) passes = setPassOrder(files, settings, inlay, options.layers, options.passOrder === 'passes');
     else if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
@@ -10153,6 +10191,8 @@ readInputs();
     $('project-book-controls').hidden = mode.value !== 'book';
     $('project-clear-controls').hidden = !files || mode.value !== 'book';
     $('project-clear-fields').hidden = $('project-clear-controls').hidden || !$('project-clear').checked;
+    $('project-ext-controls').hidden = !files || mode.value !== 'book' || slicer !== 'Bambu Studio';
+    $('project-ext-fields').hidden = $('project-ext-controls').hidden || !$('project-ext').checked;
     const passMode = Boolean(files) && slicer === 'Bambu Studio' && (mode.value === 'pattern' || mode.value === 'book');
     $('project-pass-controls').hidden = !passMode;
     const passes = passMode && $('project-pass-order').value === 'passes';
@@ -10189,6 +10229,8 @@ readInputs();
     firstFilament.value = addingPattern ? 'inlay' : '0';
     $('project-clear-filament').replaceChildren(...Array.from(filament.options, option => option.cloneNode(true)));
     $('project-clear-filament').value = String(filament.options.length || 1);
+    $('project-ext-slot').replaceChildren(...Array.from(filament.options, option => option.cloneNode(true)));
+    $('project-ext-slot').value = String(filament.options.length || 1);
   }
 
   async function load(file) {
@@ -10252,6 +10294,15 @@ readInputs();
   });
   $('project-pass-order').addEventListener('change', sync);
   // Clearcoat pairs with a single inlay layer (it bonds well to the clear layers and flexes more); without it the default stays 2.
+  $('project-ext').addEventListener('change', () => {
+    if ($('project-ext').checked) {
+      // The external spool carries the clear layer too, so Clearcoat uses the same slot.
+      $('project-clear').checked = true;
+      $('project-clear-filament').value = $('project-ext-slot').value;
+      $('project-layers').value = '1';
+    }
+    sync();
+  });
   $('project-clear').addEventListener('change', () => {
     $('project-layers').value = $('project-clear').checked ? '1' : '2';
     sync();
@@ -10277,7 +10328,7 @@ readInputs();
     const order = $('project-order-controls').hidden ? '0' : firstFilament.value;
     const inlayFilament = projectMode === 'book' ? book.slots().pattern : Number(filament.value);
     const options = {mode: projectMode, quality: profile.value === 'quality', pattern, layout, layers: Number($('project-layers').value),
-      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), clear: !$('project-clear-controls').hidden && $('project-clear').checked ? {filament: Number($('project-clear-filament').value), layers: Number($('project-clear-layers').value)} : undefined, passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
+      filament: inlayFilament, firstFilament: order === 'inlay' ? inlayFilament : Number(order), ext: !$('project-ext-controls').hidden && $('project-ext').checked ? {slot: Number($('project-ext-slot').value), bodyZ: $('project-ext-z').valueAsNumber || 1.6} : undefined, clear: !$('project-clear-controls').hidden && $('project-clear').checked ? {filament: Number($('project-clear-filament').value), layers: Number($('project-clear-layers').value)} : undefined, passOrder: $('project-pass-controls').hidden ? 'first' : $('project-pass-order').value,
       skirt: skirtToggle.checked, arachne: $('project-arachne').checked,
       initial: speed.valueAsNumber, infill: infillSpeed.valueAsNumber,
       seam: seam.value, wipeBeforeOuterWall: wipe.checked,

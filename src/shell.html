@@ -103,6 +103,14 @@
         </div>
         <p id="project-clear-note" class="project-setting-note">Prints clear filament over the whole outer face first, then the inlay colours above it (switching Clearcoat on sets the inlay to 1 layer, since it bonds well to the clear and flexes more), then the main filament, so the design is seen through the clear layers. The clear filament needs its own slot (or choose the base filament if it is already clear). Off by default.</p>
       </div>
+      <div id="project-ext-controls" hidden>
+        <label class="switch-row"><span>One external spool for the case</span><input id="project-ext" type="checkbox" role="switch" aria-describedby="project-ext-note"></label>
+        <div id="project-ext-fields" hidden>
+          <label class="field">External spool filament <select id="project-ext-slot"></select></label>
+          <label class="field">Switch to the body filament at <span class="unit"><input id="project-ext-z" type="number" min="0.4" max="6" step="0.2" value="1.6"><span>mm</span></span></label>
+        </div>
+        <p id="project-ext-note" class="project-setting-note">For a single AMS. Every case part prints from one external-spool slot, with the inlay colours in the AMS. The project pauses after the clear layer (swap to base TPU) and again at the chosen height (swap to the body filament). Parts that are another material below that height print in the spool's filament, and the reverse above it. The AMS and external spool may not mix on every printer, so check yours.</p>
+      </div>
       <div id="project-pass-controls" hidden>
         <label class="field">Print order <select id="project-pass-order" aria-describedby="project-pass-note"><option value="passes" selected>Colour, base, colour (default)</option><option value="first">Inlay first, then the rest</option></select></label>
         <p id="project-pass-note" class="project-setting-note"></p>

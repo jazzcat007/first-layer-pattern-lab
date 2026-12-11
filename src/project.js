@@ -418,6 +418,27 @@ const slicerProject = (() => {
     return sequence;
   }
 
+  // Single-AMS plan: one external spool slot carries clear TPU, then base TPU, then the body filament.
+  // Every case part prints from that slot; pauses tell the person when to swap the spool.
+  function useExternalSpool(files, slot) {
+    const config = parse(files, modelConfigName);
+    for (const object of children(config.documentElement, 'object')) {
+      for (const node of [object, ...children(object, 'part')]) {
+        const entry = children(node, 'metadata').find(item => item.getAttribute('key') === 'extruder');
+        if (entry) entry.setAttribute('value', String(slot));
+      }
+    }
+    files[modelConfigName] = fflate.strToU8(new XMLSerializer().serializeToString(config));
+  }
+
+  function addPauses(files, pauses) {
+    const attr = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const rows = pauses.map(({z, text}) => `  <layer top_z="${z.toFixed(4)}" type="1" extruder="1" color="" extra="${attr(text)}" gcode="M400 U1"/>`).join('\n');
+    files['Metadata/custom_gcode_per_layer.xml'] = fflate.strToU8(
+      '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n<plate>\n<plate_info id="1"/>\n' + rows +
+      '\n<mode value="MultiAsSingle"/>\n</plate>\n</custom_gcodes_per_layer>\n');
+  }
+
   function build(source, options) {
     const files = {...source};
     const slicer = slicerName(source);
@@ -468,7 +489,16 @@ const slicerProject = (() => {
       differences[0] = [...processOverrides].sort().join(';');
       settings.different_settings_to_system = differences;
     }
+    if (options.ext && slicer === 'Bambu Studio') useExternalSpool(files, options.ext.slot);
     const inlay = options.mode === 'pattern' || options.mode === 'book' ? insertMeshes(files, settings, options) : null;
+    if (options.ext && slicer === 'Bambu Studio' && inlay) {
+      const first = Number(settings.initial_layer_print_height), step = Number(settings.layer_height);
+      const clearLayers = inlay.clearLayers || 1;
+      addPauses(files, [
+        {z: first + step * clearLayers, text: 'Swap the external spool: clear TPU out, base TPU in, then resume.'},
+        {z: Number(options.ext.bodyZ) + step, text: 'Swap the external spool: base TPU out, PLA in, then resume.'},
+      ]);
+    }
     let passes = null;
     if (inlay && slicer === 'Bambu Studio' && (options.passOrder === 'passes' || inlay.clearLayers)) passes = setPassOrder(files, settings, inlay, options.layers, options.passOrder === 'passes');
     else if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
