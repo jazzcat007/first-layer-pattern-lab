@@ -495,8 +495,8 @@ const slicerProject = (() => {
       const first = Number(settings.initial_layer_print_height), step = Number(settings.layer_height);
       const clearLayers = inlay.clearLayers || 1;
       addPauses(files, [
-        {z: first + step * clearLayers, text: 'Swap the external spool: clear TPU out, base TPU in, then resume.'},
-        {z: Number(options.ext.bodyZ) + step, text: 'Swap the external spool: base TPU out, PLA in, then resume.'},
+        {z: first + step * clearLayers, text: 'SWAP 1 of 2: take the CLEAR TPU off the external spool and load the MAIN TPU, then resume.'},
+        {z: Number(options.ext.bodyZ) + step, text: 'SWAP 2 of 2: take the MAIN TPU off the external spool and load the PAGES PLA, then resume.'},
       ]);
     }
     let passes = null;
