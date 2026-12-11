@@ -377,7 +377,7 @@ const slicerProject = (() => {
   // their own), then the base builds walls on layers 1 and 2, then the colours return on layer 2
   // (and any further inlay layers) to deposit into those walls. Layer 1 ends on the base and layer 2
   // starts on it, so the two base passes share one filament load.
-  function passSequence(count, base, inlays, layers, clear = 0, clearLayers = 0, passes = true) {
+  function passSequence(count, base, inlays, layers, clear = 0, clearLayers = 0, passes = true, baseFirst = false) {
     const all = Array.from({length: count}, (_, index) => index + 1);
     const full = (...front) => [...new Set([...front.flat(), ...all])];
     const colours = inlays.filter(id => id !== base && id !== clear);
@@ -386,14 +386,14 @@ const slicerProject = (() => {
     if (clearLayers > 1) ranges.push([2, clearLayers, ...full([lead])]);
     if (passes) {
       const start = clearLayers + 1; // first inlay layer
-      if (clearLayers) ranges.push([start, start, ...full(colours, [base])]);
+      if (clearLayers) ranges.push([start, start, ...(baseFirst ? full([base], colours) : full(colours, [base]))]);
       if (layers > 1) ranges.push([clearLayers ? start + 1 : 2, start + layers - 1, ...full([base], colours)]);
     }
     const first = clearLayers ? full([lead]) : passes ? full(colours, [base]) : null;
     return {first, ranges, clearLayers};
   }
 
-  function setPassOrder(files, settings, inlay, layers, passes = true) {
+  function setPassOrder(files, settings, inlay, layers, passes = true, baseFirst = false) {
     const config = parse(files, modelConfigName);
     const plates = children(config.documentElement, 'plate');
     if (plates.length !== 1) throw Error('Use a single plate to set the print order.');
@@ -403,7 +403,7 @@ const slicerProject = (() => {
       throw Error('Set Print sequence to By layer in Bambu Studio for this print order.');
     }
     const count = settings.filament_type.length;
-    const sequence = passSequence(count, inlay.base, inlay.inlays, layers, inlay.clear, inlay.clearLayers, passes);
+    const sequence = passSequence(count, inlay.base, inlay.inlays, layers, inlay.clear, inlay.clearLayers, passes, baseFirst);
     const set = (key, value) => {
       const existing = children(plate, 'metadata').find(node => node.getAttribute('key') === key);
       if (value === null) { existing?.remove(); return; }
@@ -500,7 +500,7 @@ const slicerProject = (() => {
       ]);
     }
     let passes = null;
-    if (inlay && slicer === 'Bambu Studio' && (options.passOrder === 'passes' || inlay.clearLayers)) passes = setPassOrder(files, settings, inlay, options.layers, options.passOrder === 'passes');
+    if (inlay && slicer === 'Bambu Studio' && (options.passOrder === 'passes' || inlay.clearLayers)) passes = setPassOrder(files, settings, inlay, options.layers, options.passOrder === 'passes', Boolean(options.ext));
     else if (options.firstFilament && slicer === 'Bambu Studio') setFirstLayerOrder(files, settings, options.firstFilament);
     if (options.palette) {
       // Style colours become the filament colours shown in the slicer.
