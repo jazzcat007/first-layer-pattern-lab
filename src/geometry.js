@@ -95,14 +95,28 @@ const geometry = (() => {
       repeat * pattern.height / Math.max(pattern.width, pattern.height)];
   }
 
-  function getTile(pattern, width, height) {
-    const key = pattern.id + '/' + width + '/' + height;
+  // bold (mm) widens every shape before tiling; the tile is grown inside a 3 × 3 block so
+  // shapes that cross the tile edge stay seamless.
+  function getTile(pattern, width, height, bold = 0) {
+    const key = pattern.id + '/' + width + '/' + height + '/' + bold;
     if (tileCache.has(key)) return tileCache.get(key);
     const bounds = rectangle(width, height);
     const paths = pattern.paths.flatMap(source => boolean(ctIntersection,
       flatten(source.commands, width / pattern.width, height / pattern.height), [bounds],
       source.rule === 'evenodd' ? evenodd : nonzero));
-    const tile = boolean(ctUnion, paths);
+    let tile = boolean(ctUnion, paths);
+    if (bold > 0) {
+      const block = [];
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const dx = point(width * i, 0).X, dy = point(0, height * j).Y;
+        for (const ring of tile) block.push(ring.map(({X, Y}) => ({X: X + dx, Y: Y + dy})));
+      }
+      const engine = new C.ClipperOffset(2, 0.01 * units);
+      engine.AddPaths(boolean(ctUnion, block), C.JoinType.jtRound, C.EndType.etClosedPolygon);
+      const grown = new C.Paths();
+      engine.Execute(grown, bold * units);
+      tile = boolean(ctIntersection, grown, [bounds]);
+    }
     if (tileCache.size >= 12) tileCache.delete(tileCache.keys().next().value);
     tileCache.set(key, tile);
     return tile;
@@ -125,7 +139,7 @@ const geometry = (() => {
 
   function limits(pattern, settings) {
     const layout = plan(pattern, settings);
-    const tile = getTile(pattern, layout.tw, layout.th);
+    const tile = getTile(pattern, layout.tw, layout.th, settings.bold || 0);
     const vertices = tile.reduce((sum, ring) => sum + ring.length, 0);
     return { ...layout, tile, tooDense: layout.tiles > 16000 || layout.tiles * vertices > 600000 };
   }

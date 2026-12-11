@@ -80,7 +80,7 @@
     </div>
     <form id="project-form" class="card project-form">
       <label class="drop-project" id="project-drop"><span id="project-filename">Choose or drop an editable .3mf</span><input type="file" id="project-file" accept=".3mf"></label>
-      <label class="field">Project changes<select id="project-mode"><option value="slow">Tune an existing project</option><option value="pattern">Add selected pattern and tune first layer</option></select></label>
+      <label class="field">Project changes<select id="project-mode"><option value="slow">Tune an existing project</option><option value="pattern">Add selected pattern and tune first layer</option><option value="book">Book case: patterns, lettering and ornaments</option></select></label>
       <label class="field">First-layer setup <select id="project-profile" aria-describedby="project-profile-note"><option value="manual">Manual</option><option value="quality">Inlay Quality</option></select></label>
       <p id="project-profile-note" class="project-setting-note" hidden></p>
       <div class="pair">
@@ -95,16 +95,84 @@
         <label class="switch-row"><span>Wipe before outer walls</span><input id="project-wipe" type="checkbox" role="switch" aria-describedby="project-wipe-note"></label>
         <p id="project-wipe-note" class="project-setting-note">Try this if TPU leaves blobs where outer walls begin. It resumes extrusion slightly inside the model, where a start mark is less visible. Compare a small test print first.</p>
       </div>
+      <div id="project-clear-controls" hidden>
+        <label class="switch-row"><span>Clearcoat</span><input id="project-clear" type="checkbox" role="switch" aria-describedby="project-clear-note"></label>
+        <div id="project-clear-fields" hidden>
+          <label class="field">Clear filament <select id="project-clear-filament"></select></label>
+          <label class="field">Clear layers <select id="project-clear-layers"><option value="1">1 layer</option><option value="2" selected>2 layers</option><option value="3">3 layers</option></select></label>
+        </div>
+        <p id="project-clear-note" class="project-setting-note">Prints clear filament over the whole outer face first, then the inlay colours above it (switching Clearcoat on sets the inlay to 1 layer, since it bonds well to the clear and flexes more), then the main filament, so the design is seen through the clear layers. The clear filament needs its own slot (or choose the base filament if it is already clear). Off by default.</p>
+      </div>
+      <div id="project-ext-controls" hidden>
+        <label class="switch-row"><span>One external spool for the case</span><input id="project-ext" type="checkbox" role="switch" aria-describedby="project-ext-note"></label>
+        <div id="project-ext-fields" hidden>
+          <label class="field">Main TPU filament <select id="project-ext-slot"></select></label>
+          <label class="field">Body (pages) filament <select id="project-ext-pages"></select></label>
+          <label class="field">Switch to the body filament at <span class="unit"><input id="project-ext-z" type="number" min="0.4" max="6" step="0.2" value="1.6"><span>mm</span></span></label>
+        </div>
+        <p id="project-ext-note" class="project-setting-note">For a single AMS. The case prints from the main TPU slot up to the chosen height, then the body filament takes over for everything above it (parts that are a different material below that height print in the main TPU). Clear, main and body are three separate filaments for the external spool. The project pauses before the main TPU starts and before the body starts so you can swap the spool. The AMS and external spool may not mix on every printer, so check yours.</p>
+      </div>
+      <div id="project-pass-controls" hidden>
+        <label class="field">Print order <select id="project-pass-order" aria-describedby="project-pass-note"><option value="passes" selected>Colour, base, colour (default)</option><option value="first">Inlay first, then the rest</option></select></label>
+        <p id="project-pass-note" class="project-setting-note"></p>
+      </div>
       <div id="project-order-controls" hidden>
         <label class="field">First-layer filament order <select id="project-first-filament" aria-describedby="project-order-note"></select></label>
         <p id="project-order-note" class="project-setting-note">New patterns print the inlay first for finer detail. If delicate details lift, select the base filament to print it first. This may help keep small pieces down, though some fine detail may be lost. Requires one Bambu Studio plate in By layer mode.</p>
       </div>
       <label class="switch-row"><span>Add a first-layer skirt</span><input id="project-skirt" type="checkbox" role="switch" aria-describedby="project-skirt-note"></label>
       <p id="project-skirt-note" class="project-setting-note">Two loops, 4 mm from the parts, one layer high. Keep the prime tower for filament changes.</p>
+      <div id="project-book-controls" hidden>
+        <p class="project-setting-note">For a print-in-place book case printed open flat with its outer faces down. The helper finds the front cover, spine and back on the plate, then adds one modifier for each inlay filament. Lettering always wins: patterns and ornaments keep a clear margin around every letter.</p>
+        <figure class="book-preview" id="book-figure"><div id="book-stage" class="book-stage"><p>Load the case project to see its bed face.</p></div>
+          <figcaption><label class="switch-row"><span>View from outside the case</span><input id="book-outside" type="checkbox" role="switch" checked></label><ul id="book-legend" class="book-legend"></ul></figcaption></figure>
+        <div id="book-warnings" class="feature" role="status" hidden></div>
+        <label class="field">Style<select id="book-style"><option value="gilt">Victorian gilt</option><option value="deco">Art Deco</option><option value="label">Library cloth</option><option value="manuscript">Illuminated manuscript</option><option value="guide">Hitchhiker’s Guide to Gaming</option><option value="arcade">Ready Player One arcade</option><option value="dungeon">Dungeon Crawler Carl</option><option value="tarot">Tarot</option></select></label>
+        <label class="field">Tagline<input id="book-tagline" class="text-input" type="text" value="" maxlength="30" placeholder="Optional, shown on a pill under the title"></label>
+        <label class="field">Text background panel<select id="book-panel"><option value="style">Style default</option><option value="cartouche">Cartouche (clipped corners)</option><option value="stepped">Stepped (Deco)</option><option value="rounded">Rounded label</option><option value="oval">Oval</option><option value="rect">Rectangle</option><option value="none">None (pattern cut away only)</option></select></label>
+        <div class="pair">
+          <label class="field">Title<input id="book-title" class="text-input" type="text" value="Brick Hammer" maxlength="60"></label>
+          <label class="field">Author<input id="book-author" class="text-input" type="text" value="Your Name" maxlength="60"></label>
+        </div>
+        <div class="pair">
+          <label class="field">Lettering<select id="book-font"><option value="style">Style default</option><option value="serif">Serif</option><option value="sans">Sans</option></select></label>
+          <label class="field">Spine title (optional)<input id="book-spine-title" class="text-input" type="text" value="" maxlength="40" placeholder="Same as title"></label>
+          <label class="field">Spine bend zones <span class="unit"><input id="book-bend" type="number" min="0" max="12" step="0.5" value="0"><span>mm</span></span></label>
+          <label class="field">Author on spine<select id="book-spine-author"><option value="surname">Surname</option><option value="full">Full name</option><option value="none">None</option></select></label>
+        </div>
+        <div class="triple">
+          <label class="field">Cover title <span class="unit"><input id="book-cover-height" type="number" min="4" max="16" step="0.5" value="7"><span>mm</span></span></label>
+          <label class="field">Spine title <span class="unit"><input id="book-spine-height" type="number" min="3" max="12" step="0.5" value="6"><span>mm</span></span></label>
+          <label class="field">Stroke <span class="unit"><input id="book-stroke" type="number" min="0.8" max="1.6" step="0.1" value="1"><span>mm</span></span></label>
+        </div>
+        <label class="field">Clearance around lettering <span class="unit"><input id="book-halo" type="number" min="0.6" max="4" step="0.1" value="1.2"><span>mm</span></span></label>
+        <label class="switch-row"><span>Capitals</span><input id="book-capitals" type="checkbox" role="switch" checked></label>
+        <label class="switch-row"><span>Illuminated initial</span><input id="book-initial" type="checkbox" role="switch" checked></label>
+        <label class="switch-row"><span>Belly band</span><input id="book-belly" type="checkbox" role="switch"></label>
+        <label class="field" id="book-belly-field" hidden>Belly band text<input id="book-belly-text" class="text-input" type="text" value="Collector edition" maxlength="40"></label>
+        <label class="switch-row"><span>Overall pattern</span><input id="book-pattern" type="checkbox" role="switch" checked></label>
+        <p id="book-pattern-label" class="project-setting-note">Each style comes with its own patterns and colours. Change them here.</p>
+        <label class="field">Cover pattern<select id="book-cover-pattern"></select></label>
+        <label class="switch-row"><span>Use the style’s colours in the project</span><input id="book-palette" type="checkbox" role="switch" checked></label>
+        <div class="triple">
+          <label class="field">Cover repeat <span class="unit"><input id="book-cover-repeat" type="number" min="6" max="80" step="1" value="36"><span>mm</span></span></label>
+          <label class="field">Spine repeat <span class="unit"><input id="book-spine-repeat" type="number" min="6" max="60" step="1" value="20"><span>mm</span></span></label>
+          <label class="field">Line boost <span class="unit"><input id="book-bold" type="number" min="0" max="0.8" step="0.05" value="0.3"><span>mm</span></span></label>
+        </div>
+        <p class="project-setting-note">Line boost widens every pattern line on each side, so fine artwork such as Circuit Board prints as solid TPU lines.</p>
+        <label class="field">Spine pattern<select id="book-spine-pattern"><option value="same">Same as covers</option><option value="none">Plain</option></select></label>
+        <div class="pair">
+          <label class="field">Cover pattern filament<select id="book-slot-pattern" class="book-slot"></select></label>
+          <label class="field">Spine pattern filament<select id="book-slot-spine" class="book-slot"></select></label>
+          <label class="field">Lettering and gilt filament<select id="book-slot-gilt" class="book-slot"></select></label>
+          <label class="field">Accent filament<select id="book-slot-accent" class="book-slot"></select></label>
+        </div>
+        <label class="field">Front cover<select id="book-cover"><option value="auto">Automatic (taller half)</option><option value="low">Left or lower half on the plate</option><option value="high">Right or upper half on the plate</option></select></label>
+      </div>
       <div id="project-pattern-controls" hidden>
         <p id="project-pattern-label"></p>
         <div class="pair">
-          <label class="field">Inlay filament<select id="project-filament"></select></label>
+          <label class="field" id="project-filament-field">Inlay filament<select id="project-filament"></select></label>
           <label class="field">Inlay depth<select id="project-layers"><option value="1">1 layer</option><option value="2" selected>2 layers</option><option value="3">3 layers</option></select></label>
         </div>
         <label class="switch-row"><span>Use Arachne for fine details</span><input id="project-arachne" type="checkbox" role="switch" checked></label>
@@ -129,9 +197,10 @@
 </main>
 <footer>
   <div class="footer-inner"><span>FIRST LAYER LAB</span><p>Original <a href="https://heropatterns.com/">Hero Patterns</a> by Steve Schoger, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Artwork adapted for tiling, scaling and SVG export. Semi-transparent motifs are rendered solid for two-filament printing. <a href="#licenses">Library notices</a></p></div>
-  <details id="licenses"><summary>Geometry library notices</summary><p>Clipper 6.4.2 by Angus Johnson, JavaScript port by Timo, distributed under the Boost Software License 1.0. The bundled source retains its attribution and third-party notices.</p><pre><!-- BOOST --></pre><p>ZIP support uses fflate 0.8.2. Mesh triangulation uses Earcut 3.0.2.</p><pre><!-- ZIP_LICENSE --></pre><pre><!-- EARCUT_LICENSE --></pre></details>
+  <details id="licenses"><summary>Geometry library notices</summary><p>Clipper 6.4.2 by Angus Johnson, JavaScript port by Timo, distributed under the Boost Software License 1.0. The bundled source retains its attribution and third-party notices.</p><pre><!-- BOOST --></pre><p>ZIP support uses fflate 0.8.2. Mesh triangulation uses Earcut 3.0.2.</p><p>Book case lettering uses the Hershey fonts. The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards. The format of the Font data in this distribution was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821. Glyph data converted from the Hershey-Fonts package (MIT License, apshu).</p><pre><!-- ZIP_LICENSE --></pre><pre><!-- EARCUT_LICENSE --></pre></details>
 </footer>
 <script id="catalog-data" type="application/json"><!-- CATALOG --></script>
+<script id="font-data" type="application/json"><!-- FONTS --></script>
 <script>
 /* CLIPPER */
 /* ZIP */
@@ -139,6 +208,7 @@
 </script>
 <script>
 /* GEOMETRY */
+/* BOOK */
 /* PROJECT */
 /* DOWNLOAD_BRIDGE */
 /* APP */

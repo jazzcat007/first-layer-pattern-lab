@@ -22,6 +22,17 @@ When seam markers line up with the blobs, try moving the seam or enabling **Wipe
 
 For a first run, download the 60 × 60 mm swatch from the app and start with two contrasting filaments. For automatic inlays, use a single plate with fixed layer heights, one instance of each object, and the decorative face flat against the plate. Slice the exported copy and check the first layers in the slicer’s filament and speed previews before printing. The Bambu and Orca workflows were tested by local slicing.
 
+## Book case inlays
+
+Pick **Book case: patterns, lettering and ornaments** in the slicer project tool to decorate a print-in-place book case that prints open flat (cover, spine strip, back, outer faces down). Load the case as one object. The tool reads the bed face from the mesh, so nothing is hard-coded: it finds the narrow spine strip, its band notches and the front cover (the taller half, or your choice), then adds one modifier per inlay filament, up to four besides the base TPU.
+
+- **Overall pattern** on both covers, with its own pattern and repeat on the spine. A line boost widens thin artwork such as Circuit Board so it prints as solid lines.
+- **Lettering** with title and author on the cover and along the spine, reading top to bottom, in single-stroke Hershey serif and sans fonts. Strokes are at least 0.8 mm. Text that cannot fit at a printable size is flagged.
+- **Text always wins, on a solid panel.** Wherever a pattern is present, the title, author and spine text sit on a solid background shape in the base colour (cartouche, stepped, rounded label or oval, chosen per style and overridable). Beyond the panel, every pattern, rule and ornament is also cut back by an adjustable clearance around the lettering.
+- **Eight styles, each with its own pattern pair, layout and colours:** four vintage ones (Victorian gilt, Art Deco, Library cloth, Illuminated manuscript) plus a Hitchhiker's Guide to Gaming style (tagline pill, star field, ringed planet, controller icon, striped towel) and a Ready Player One arcade style (pixel heart and egg, joystick, cartridge, equalizer bars, stepped neon frame) a Dungeon Crawler Carl style (stone-brick border, torches, a sitting cat silhouette, crossed swords, loot chest and coins, achievement banner) and a Tarot style (roman-numeral pill, a card arch with sun, moon, eye, mountains and stars, and a nameplate), all original art. They draw outside-cover details only: frames, corner ornaments, an illuminated initial, gilt rules beside the raised bands, headbands and tailbands, and an optional belly band.
+
+Choosing a style also sets its cover and spine patterns and a colour palette. The palette is written to the project's filament colours (switch it off to keep your own), and every choice can be changed. The preview shows the layout as seen from outside the case. Fonts are bundled from the Hershey-Fonts package (MIT).
+
 ## Build and test
 
 Use Node.js with npm and Python 3. Run these commands from the repo root.
@@ -40,3 +51,11 @@ Set `BROWSER_PATH` to use an existing Chromium-compatible browser for tests. The
 Pattern artwork by Steve Schoger, from [Hero Patterns](https://heropatterns.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The catalog adapts the artwork for tiling, scaling and filled SVG export. Semi-transparent motifs are rendered solid for two-filament printing. [Upstream catalog revision](https://github.com/sschoger/hero-patterns/tree/6a2ed74a6910a8b1095d15dd31f7f3f0188517ad)
 
 The generated application includes the license notices for Clipper, fflate and Earcut. The vendored Clipper source retains its attribution and licenses.
+
+### Print order: colour, base, colour
+
+For Bambu Studio projects the inlay modes default to a custom filament order. Layer 1 prints the inlay colours first, then the base; layer 2 prints the base first, then the colours again, so the colours get a second pass into walls the base has already built. It is written as the plate's first-layer and other-layers filament sequence (one plate, By layer mode). "Inlay first, then the rest" keeps the previous behaviour. Not slice-tested here.
+
+### Clearcoat option
+
+Book case mode can print a clear filament over the whole outer face first (default 2 layers), then the inlay colours above it (inlay depth: Clearcoat sets 1 layer, otherwise 2), then the main filament, so the design shows through the clear layers. It adds one modifier for the clear layers across the bed face and lifts every inlay modifier by the clear depth. The clear filament needs its own slot in the project (or pick the base filament if it is already clear). Print order with the clearcoat: clear only on the clear layers, then the inlay layers in colour, base, colour order. Off by default. Not slice-tested.
